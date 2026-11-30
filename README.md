@@ -6,7 +6,7 @@ NovaDock is a lightweight, extensible dock for Classic AmigaOS Workbench 3.x.
 
 [Website](https://novadock.retrocs.org) | [Downloads](https://novadock.retrocs.org/get.php) | [Changelog](CHANGELOG.md) | [Source](https://github.com/retrocs-org/novadock)
 
-ALERTS, AMIRC and AMIROCKET are retired while notification support moves to the independent AmiNotis service. A future NOTIFICATION plugin will use that service; see [notification migration](docs/NOTIFICATION_MIGRATION.md).
+ALERTS, AMIRC and AMIROCKET are retired while notification support moves to the independent AmiNotis service. The [AMINOTIS tile](docs/AMINOTIS_PLUGIN.md) follows the shared inbox, and the dock can optionally [forward its own notices](docs/NOTIFICATION_MIGRATION.md).
 
 ## Features
 

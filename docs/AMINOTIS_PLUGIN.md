@@ -57,8 +57,7 @@ frontend shows the same result.
 ## Build
 
 The plugin is `plugin_src/aminotis/aminotis.c`. `plugin_src/aminotis/sdk/`
-holds an unchanged copy of the AmiNotis v2 SDK. That copy is newer than the
-snapshot in `src/aminotis_sdk/`, which the dock uses for forwarding.
+and the dock forwarding code in `src/aminotis_sdk/` both use the AmiNotis 0.2 SDK.
 `nd_aminotis_sdk.c` builds the copy with plugin resource accounting. Refresh
 the three SDK files together and update the digests in
 `tests/test_aminotis_plugin.py`.

@@ -8,7 +8,7 @@ SRC = ROOT/'plugin_src/aminotis'
 # AmiNotis v2 SDK files copied unchanged from the AmiNotis project.
 SDK = {
     'aminotis.h': '26eb5dd69e4fd32ec99557b827e86e2fec10ba7c1ab5eaf81095b410ec3e874d',
-    'aminotis.c': '55e92bbbbcbc0ed07360ca9f0046d2686ded2089e032b86e704b1303ce1a0849',
+    'aminotis.c': '1589943b97721611e7a28201425c9556c2fec127b06e64f04ed8b6025681743e',
     'aminotis_wire.h': '6218db306919d75109b04932825acf5a2cd0fa1a8db6ddefda1e9494da1b93b1',
 }
 
