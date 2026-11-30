@@ -1,10 +1,10 @@
 @database NovaDock.guide
-@$VER: NovaDock.guide 0.6 (24.11.2026)
+@$VER: NovaDock.guide 0.7 (28.11.2026)
 @author "NovaDock contributors"
 @(c) "Copyright 2026 NovaDock contributors, MIT licence"
-@node Main "NovaDock 0.6 manual"
+@node Main "NovaDock 0.7 manual"
 
-@{b}NovaDock 0.6@{ub}
+@{b}NovaDock 0.7@{ub}
 A lightweight, extensible dock for Classic AmigaOS Workbench.
 
 Select a topic. Press Help in any NovaDock Preferences window to
@@ -94,19 +94,20 @@ Source:  github.com/retrocs-org/novadock
 ================================
 
 @{b}Sections@{ub}
-  @{" Install, update or remove " link USING_NOVADOCK 23}
-  @{" Start and stop " link USING_NOVADOCK 59}
-  @{" First use " link USING_NOVADOCK 71}
-  @{" Add and arrange tiles " link USING_NOVADOCK 152}
-  @{" Small screens " link USING_NOVADOCK 170}
-  @{" Save settings " link USING_NOVADOCK 183}
-  @{" Update notifications (0.4) " link USING_NOVADOCK 191}
-  @{" Help and development " link USING_NOVADOCK 243}
-  @{" Classic icon colours " link USING_NOVADOCK 260}
-  @{" Warp1260 CPU controls (0.4) " link USING_NOVADOCK 269}
-  @{" Plugin runtime health " link USING_NOVADOCK 307}
-  @{" Additional 0.5 tools " link USING_NOVADOCK 317}
-  @{" Sending a support report " link USING_NOVADOCK 324}
+  @{" Install, update or remove " link USING_NOVADOCK 24}
+  @{" Start and stop " link USING_NOVADOCK 60}
+  @{" First use " link USING_NOVADOCK 72}
+  @{" Move a dock profile to another Amiga " link USING_NOVADOCK 159}
+  @{" Add and arrange tiles " link USING_NOVADOCK 180}
+  @{" Small screens " link USING_NOVADOCK 198}
+  @{" Save settings " link USING_NOVADOCK 211}
+  @{" Update notifications (0.4) " link USING_NOVADOCK 219}
+  @{" Help and development " link USING_NOVADOCK 271}
+  @{" Classic icon colours " link USING_NOVADOCK 288}
+  @{" Warp1260 CPU controls (0.4) " link USING_NOVADOCK 297}
+  @{" Plugin runtime health " link USING_NOVADOCK 335}
+  @{" Additional 0.5 tools " link USING_NOVADOCK 345}
+  @{" Sending a support report " link USING_NOVADOCK 352}
 
 NovaDock is an application dock for Classic AmigaOS Workbench 3.x. It keeps
 applications, drawers, disks and useful plugin controls within easy reach.
@@ -196,6 +197,12 @@ information. These markers are separate from notification counts and
 running-app dots. Healthy idle, empty and zero readings do not produce an
 error marker. A recovered plugin clears its marker on the next update.
 
+Open @{b}Preferences > Plugins > Plugin Health@{ub} to see live status for enabled
+plugin instances. Select a row for details and next steps. @{b}Settings...@{ub} opens
+that instance's settings. After restoring a missing executable or its
+required libraries, use @{b}Retry plugin@{ub}. @{b}Refresh@{ub} starts another background
+check. Click @{b}Plugin Health@{ub} again to return to the installed plugin list.
+
 The magnification background refreshes when nearby windows move or close,
 including while you hover over a tile or its tooltip. Refresh remains
 deferred during dragging, popup menus and dock keyboard control.
@@ -241,6 +248,27 @@ All plugin widgets, including Eyes, support hover magnification.
 Hover over a tile for its tooltip. Right-click a tile for its actions,
 settings and removal. Plugin help pages explain extra controls and software
 requirements.
+
+@{b}Move a dock profile to another Amiga@{ub}
+------------------------------------
+
+In NovaDock Preferences, open @{b}General > Layouts@{ub}. Type the name of a dock
+profile you saved from the dock or ARexx and choose @{b}Export profile@{ub}. The
+export contains the dock arrangement, appearance, and tile definitions.
+Plugin settings, Notes, hooks, launch arguments and hotkeys stay on your
+Amiga. Inline commands and URL tiles become spacers. Check the exported tile
+labels and file paths before sharing the file.
+
+On the other Amiga, open the same panel, enter an unused profile name, and
+choose @{b}Import profile@{ub}. Scroll through the preview to check the dock edge,
+rows, theme, tiles and missing plugins. If a volume or drawer has moved,
+enter its old prefix in @{b}From@{ub} and the replacement in @{b}To@{ub}. For example, replace
+Work:Games with Games:. Choose @{b}Preview path changes@{ub} to review each old and
+new path before saving. Install any required plugins or themes separately.
+Switch to the saved profile from the dock menu when ready. NovaDock restarts
+when the new profile uses a different executable for an existing plugin ID.
+To keep a copy of your current dock before switching, use @{b}Save profile as...@{ub}
+from the dock menu, enter a new name and choose @{b}Save profile@{ub}.
 
 @{b}Add and arrange tiles@{ub}
 ---------------------

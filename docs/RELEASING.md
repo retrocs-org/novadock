@@ -163,7 +163,7 @@ Check whether changed distributed bytes require another Aminet submission.
 
 ## Aminet submission rules
 
-Aminet uses stable, case-sensitive **lowercase** filenames:
+NovaDock uses stable **lowercase** filenames with matching base names:
 
 ```text
 novadock.lha
@@ -185,6 +185,10 @@ supports an optional reviewed `AMINET_REPLACES` header.
 
 New readmes use plain ASCII, readable indentation and at most 76 columns. No
 Markdown links, heading markers or decorative Unicode belong in this text.
+Aminet limits the value of `Short:` to 40 characters, including spaces
+within the description. The formatter and submission checks reject longer
+descriptions. Review the [Aminet uploading instructions](https://wiki.aminet.net/Uploading_instructions) before submitting.
+
 Headers use this order, with the configured public author/uploader:
 
 ```text
@@ -219,8 +223,34 @@ unknown pending submission. Resolve blocked incoming files with Aminet before
 retrying; do not remove local receipts to bypass a partial upload.
 
 FTP acknowledgement means awaiting moderator review, not public publication.
-Changing to stable filenames does not automatically remove historical versioned
-entries. Review any migration/removal separately with Aminet.
+Before every Aminet submission, review the current [uploading instructions](https://wiki.aminet.net/Uploading_instructions)
+and [readme rules](https://wiki.aminet.net/The_Readme_file), then check the exact
+archive and readme shown by the submission preview.
+
+- Review the LHA contents, including bundled music, images, icons and plugins.
+  Confirm that every file is freely redistributable and that its license permits
+  Aminet distribution. Exclude Workbench material, unlicensed commercial
+  software, copyrighted broadcast or CD samples, covers of copyrighted songs,
+  copyrighted images or animations without permission, and images of people
+  without their consent to distribution. Exclude sexual, obscene or insulting
+  material and DMS disk images. For any GNU software, include the corresponding
+  source or a written offer as required. Resolve uncertain provenance before
+  uploading.
+- Verify that `Short:` describes what the program does. Leave out the filename,
+  version and target platform. Avoid promotional claims and excessive capitals.
+  Mention any required non-English language. Disclose shareware, demo or
+  restricted status if applicable. Verify the real uploader address, Aminet
+  category, compiled architecture and stated requirements. Use full Aminet
+  paths for package dependencies.
+- Check Aminet for existing releases. Reuse the stable filenames for updates.
+  If older releases under other filenames should be removed, list their full
+  Aminet paths in `Replaces:`. Check that every entry belongs to NovaDock.
+- Use a different readme version for an update and clearly describe the changes.
+  Follow Aminet's recommendation to keep updates roughly a week apart.
+
+The submission checker verifies the matching filenames and readme, metadata
+format, checksums and LhA integrity. Review content rights, the accuracy of the
+description and the existing Aminet listings before confirming publication.
 
 ## Configure locally
 

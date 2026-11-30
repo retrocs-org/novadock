@@ -1,8 +1,8 @@
 # Release checklist
 
-## Prepare the 0.6 candidate
+## Prepare the 0.7 candidate
 
-- Keep VERSION, the application, current changelog and release notes at 0.6.
+- Keep VERSION, the application, current changelog and release notes at 0.7.
 - Check the AmiHASS STATUS feature declarations against the bundled HASS SDK;
   verify that an older service offers an explicit upgrade message.
 - Pair with AmiHASS 0.3; run `tools/run_hass_qa.py` against its actual service and record its independent installer and SDK checks.
@@ -20,7 +20,7 @@
 - Fresh install: check every bundled plugin, Help, artwork, themes and catalogs.
 - Test the dock background on a classic planar screen and RTG. Check all dock
   edges, multiple rows, missing artwork, and Test/Cancel restoration.
-- Upgrade from published 0.5 with custom paths, Notes, imported plugins/themes
+- Upgrade from published 0.6 with custom paths, Notes, imported plugins/themes
   and several WHDLoad/MUSIC/SENSOR instances. Check preservation and new plugins.
 - Run the installer, UI/font and real 30-minute soak cases documented in
   [QA_PERFORMANCE.md](QA_PERFORMANCE.md). Retain exact candidate hashes and logs.
@@ -44,7 +44,7 @@
   unpublished package as available.
 - Review source for sensitive files and commit the exact release inputs.
 - Build and prepare in a fresh output directory from the clean committed checkout.
-- Review the manifest, exact tag 0.6 and destinations before explicitly publishing.
+- Review the manifest, exact tag 0.7 and destinations before explicitly publishing.
 - Publish a normal latest release with the same four assets on both repositories.
 - Verify the public downloads; submit the same LHA and matching readme to Aminet.
 

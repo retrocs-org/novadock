@@ -788,12 +788,13 @@ static int run_general_page(int argc,char **argv,struct NDConfig *session,
                             int *next_page,char *next_plugin,int plugin_size,int update_page)
 {
     struct Prefs *p;
-    int result=20;
+    int result=20,open_layouts=0;
     p = (struct Prefs *)AllocVec(sizeof(*p), MEMF_PUBLIC | MEMF_CLEAR);
     if (!p) return 20;
     p->requested_visible=-1;p->update_page=update_page;
     { int a;
-      for (a=1;a<argc;++a) if (!strncmp(argv[a],"SELECT=",7)) {
+      for (a=1;a<argc;++a) if (!strcmp(argv[a],"LAYOUTS=1")) open_layouts=1;
+      else if (!strncmp(argv[a],"SELECT=",7)) {
           char tail=0;int n=-1;
           if (sscanf(argv[a]+7,"%d%c",&n,&tail)==1 && n>=0 && n<ND_MAX_ITEMS)
               p->requested_visible=n;
@@ -819,6 +820,7 @@ static int run_general_page(int argc,char **argv,struct NDConfig *session,
         goto finish;
     }
     }
+    if (open_layouts && !update_page) on_gadget(p,G_LAYOUTS,0);
     editor_loop(p);
     result = p->exit_status;
 finish:

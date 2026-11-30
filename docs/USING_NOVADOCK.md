@@ -68,6 +68,12 @@ Normal artwork shares a 48-pixel area while retaining its proportions. Plugin ar
 
 Plugin health markers appear at the top-left of the artwork: an hourglass means loading, an outlined minus means offline, a question mark means unavailable or setup is required, and an exclamation mark means an error. Tooltips explain the state, and Plugins shows corresponding health information. These markers are separate from notification counts and running-app dots. Healthy idle, empty and zero readings do not produce an error marker. A recovered plugin clears its marker on the next update.
 
+Open **Preferences > Plugins > Plugin Health** to see live status for enabled
+plugin instances. Select a row for details and next steps. **Settings...**
+opens that instance's settings. After restoring a missing executable or its
+required libraries, use **Retry plugin**. **Refresh** starts another background check. Click
+**Plugin Health** again to return to the installed plugin list.
+
 The magnification background refreshes when nearby windows move or close, including while you hover over a tile or its tooltip. Refresh remains deferred during dragging, popup menus and dock keyboard control.
 
 CPU and RAM meter views use processor and memory-module artwork with live readings. Digital Clock uses a clock display; analogue Clock and graph views retain their own displays. Running-app dots sit below the artwork and follow it during magnification.
@@ -85,6 +91,27 @@ The **Tooltips** switch in Appearance controls hover popups for both plugins and
 Hover over a tile for its tooltip. Right-click a tile for its actions,
 settings and removal. Plugin help pages explain extra controls and software
 requirements.
+
+
+## Move a dock profile to another Amiga
+
+In NovaDock Preferences, open **General > Layouts**. Type the name of a dock
+profile you saved from the dock or ARexx and choose **Export profile**. The export
+contains the dock arrangement, appearance, and tile definitions. Plugin
+settings, Notes, hooks, launch arguments and hotkeys stay on your Amiga. Inline
+commands and URL tiles become spacers. Check the exported tile labels and file
+paths before sharing the file.
+
+On the other Amiga, open the same panel, enter an unused profile name, and choose
+**Import profile**. Scroll through the preview to check the dock edge, rows, theme, tiles and
+missing plugins. If a volume or drawer has moved, enter its old prefix in
+**From** and the replacement in **To**. For example, replace `Work:Games` with
+`Games:`. Choose **Preview path changes** to review each old and new path before
+saving. Install any required plugins or themes separately. Switch to the saved
+profile from the dock menu when ready. NovaDock restarts when the new profile
+uses a different executable for an existing plugin ID. To keep a copy of your current dock
+before switching, use **Save profile as...** from the dock menu, enter a new
+name and choose **Save profile**.
 
 ## Add and arrange tiles
 

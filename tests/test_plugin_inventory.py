@@ -24,10 +24,12 @@ h=r'''#include <assert.h>
 #include "nd_artwork.h"
 #include "nd_manifest_file.h"
 #include "nd_plugin_health.h"
+#include "nd_health_snapshot.h"
 #include "nd_plugin_discovery.h"
 #include "nd_catalog_cache.h"
 static int catalog_force;static int (*catalog_watch)(void *,int);static void *catalog_watch_context;static unsigned long cache_hits,cache_misses;
 #define ND_CONTROL_OK 0
+#define ND_CONTROL_INVALID -1
 #define ND_CONTROL_NOHOST -4
 #define ND_CONTROL_TIMEOUT -5
 struct NDControlPluginHealthMessage {char id[20],value[32];unsigned short online,stale;};
@@ -62,12 +64,13 @@ struct ManagerPage {
  int catalog_loading,installed_count,row_installed[ND_MAX_ITEMS],count,selected,can_add,can_remove,has_settings;
  char ids[ND_MAX_ITEMS][20],names[ND_MAX_ITEMS][ND_LABEL_LEN],text[ND_MAX_ITEMS][64];
  struct Node nodes[ND_MAX_ITEMS];struct List rows;struct NDPluginCatalogEntry entry;
- char detail_text[D_LINES][D_TEXT];void *win,*detail[D_LINES],*remove;
+ char detail_text[D_LINES][D_TEXT];void *win,*detail[D_LINES],*remove,*settings,*retry,*output;
+ int health_view,health_result;unsigned char row_retry[ND_MAX_ITEMS];struct NDHealthSnapshot health_snapshot;
 };
 int nd_plugin_catalog_lookup(const char *id,struct NDPluginCatalogEntry *out){(void)id;(void)out;return 0;}
 '''
 h+='\nstatic int manager_manifest(struct ManagerPage *p,const char *id){return nd_manifest_builtin(nd_option_schema_id(p->cfg,id),&p->entry.manifest); }\n'
-for name in ('installed_summary(','dock_tiles(','plugin_version(','tile_status(','add_row(','build_rows(','wrap_two(','show_details('): h+='\n'+function(m,name)
+for name in ('installed_summary(','dock_tiles(','plugin_version(','tile_status(','add_row(','build_rows(','wrap_two(','health_row(','show_details('): h+='\n'+function(m,name)
 h+=r'''
 static struct NDPluginSummary inventory[48];static int count;
 static int collect(void *ctx,const struct NDPluginCatalogEntry *e){

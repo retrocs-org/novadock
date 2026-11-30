@@ -61,6 +61,14 @@ class AminetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checksum'):
             am.prepare(self.archive, self.output, 'lha')
 
+    def test_short_description_limit(self):
+        description = 'x' * 40
+        self.readme.write_text(README.replace('Extensible application dock', description))
+        self.assertEqual(am.readme_fields(self.readme)['Short'], description)
+        self.readme.write_text(README.replace('Extensible application dock', description + 'x'))
+        with self.assertRaisesRegex(ValueError, 'Short: must be at most 40 characters'):
+            am.readme_fields(self.readme)
+
     def test_readme_rules(self):
         for wrong in [README.replace('Short:', 'Title:'), README.replace('0.1', ''),
                       README.replace('application dock', 'x'*60), README.replace('\n', '\r\n'),

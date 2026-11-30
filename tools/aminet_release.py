@@ -229,6 +229,7 @@ def report(folder, manifest, fields):
     print('Aminet submission preview (no files uploaded):')
     print('  Destination: ftp://'+HOST+DIRECTORY+'/')
     print('  Version: '+fields['Version']+'; category: '+fields['Type'])
+    print('  Short: '+fields['Short'])
     print('  Uploader: '+fields['Uploader'])
     if fields.get('Replaces'):
         print('  Replaces: '+fields['Replaces'])

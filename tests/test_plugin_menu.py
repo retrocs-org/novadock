@@ -90,7 +90,7 @@ struct NDDock {struct NDConfig conf; unsigned long plugin_event2[48]; int popup_
 #define ND_UNDO_NONE 0
 #define ND_UNDO_MOVE 1
 #define ND_UNDO_REMOVE 2
-static int launches,removed,beeps,allow_launch=1;
+static int launches,removed,beeps,retries,allow_launch=1;
 static const char *nd_option_schema_id(const struct NDConfig *c,const char *id){return strstr(c->items[0].command,"Plugins/Sensors") ? "SENSORS":id;}
 static const char *music="";
 static char arguments[80];
@@ -98,6 +98,7 @@ const char *nd_option_get(const struct NDConfig *c,const char *id,const char *ke
 {(void)c;(void)id;(void)key;return music;}
 static int launch_companion(struct NDDock *d,const char *name,const char *args)
 {(void)d;assert(!strcmp(name,"NovaDockPrefs"));++launches;strcpy(arguments,args);return allow_launch;}
+static int retry_failed_plugin(struct NDDock *d,int index) {(void)d;assert(index==0);++retries;return 1;}
 static void DisplayBeep(void *screen) {(void)screen;++beeps;}
 static int remove_dragged_item(struct NDDock *d,int index) {(void)d;assert(index==0);++removed;return 1;}
 static void open_trash(struct NDDock *d) {(void)d;}
@@ -118,6 +119,7 @@ static int launch_default_music_application(struct NDDock *d) {(void)d;return 1;
             harness += '\n' + function(source, signature)
         start = source.index('/* The background (dock) menu, top to bottom.')
         harness += '\n' + source[start:source.index('static int popup_count_for(', start)]
+        harness += '\n' + function((ROOT/'src/dock_plugins.c').read_text(), 'int plugin_can_retry(const struct NDItem *item)')
         harness += '\n' + function(source, 'static int popup_count_for(const struct NDDock *dock)')
         harness += '\nconst char *nd_trf(const char *english_format) {return english_format;}\n'
         start = source.index('static const char *launcher_actions[]')
@@ -192,6 +194,13 @@ int main(void)
     assert(!strcmp(popup_label_en(&dock,0),"Launch"));
     plugin_popup_action(&dock,0,1);
     assert(!strcmp(arguments,"PAGE=PLUGIN PLUGIN=MUSIC FOCUSED=1"));
+    strcpy(dock.conf.items[0].value,"MISSING PLUGIN");
+    count=popup_count_for(&dock);
+    assert(count==4 && !strcmp(popup_label_en(&dock,count-1),"Retry plugin"));
+    plugin_popup_action(&dock,0,count-1);
+    assert(retries==1);
+    dock.conf.items[0].online=1;
+    assert(popup_count_for(&dock)==3);
     return 0;
 }
 """

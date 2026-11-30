@@ -82,15 +82,15 @@ static int dock_has_undo(const struct NDDock *dock)
 }
 /* The background (dock) menu, top to bottom.  Saved profiles other than
  * the active one can be switched to; the active one can be updated. */
-enum {DM_LOCK,DM_UNDO,DM_ADD,DM_PREFS,DM_PROFILE_UPDATE,DM_ABOUT,DM_RESTART,DM_QUIT,DM_ARTWORK,
+enum {DM_LOCK,DM_UNDO,DM_ADD,DM_PREFS,DM_PROFILE_UPDATE,DM_ABOUT,DM_RESTART,DM_QUIT,DM_ARTWORK,DM_SAVE_PROFILE,
       DM_PROFILE_USE=16};
-#define ND_DOCK_MENU_ROWS (9+ND_MENU_PROFILES)
+#define ND_DOCK_MENU_ROWS (10+ND_MENU_PROFILES)
 static int dock_menu_rows(const struct NDDock *dock,int *rows)
 {
     int n=0,i;
     rows[n++]=DM_LOCK;
     if (dock_has_undo(dock)) rows[n++]=DM_UNDO;
-    rows[n++]=DM_ADD;rows[n++]=DM_PREFS;
+    rows[n++]=DM_ADD;rows[n++]=DM_PREFS;rows[n++]=DM_SAVE_PROFILE;
     for (i=0;i<dock->menu_profile_count && i<ND_MENU_PROFILES;++i) rows[n++]=DM_PROFILE_USE+i;
     if (dock->conf.profile[0]) rows[n++]=DM_PROFILE_UPDATE;
     rows[n++]=DM_ABOUT;rows[n++]=DM_ARTWORK;rows[n++]=DM_RESTART;rows[n++]=DM_QUIT;
@@ -112,7 +112,7 @@ static int popup_count_for(const struct NDDock *dock)
     if (item->kind==ND_ITEM_DRAWER || item->kind==ND_ITEM_GROUP) return 5;
     if (item->kind==ND_ITEM_LAUNCH) return 3;
     if (item->kind==ND_ITEM_PLUGIN)
-        return plugin_settings_action(dock,item)+2;
+        return plugin_settings_action(dock,item)+2+plugin_can_retry(item);
     return 1;
 }
 static const char *launcher_actions[] = {
@@ -166,6 +166,7 @@ static const char *popup_label_en(const struct NDDock *dock, int item)
         }
         if (row==DM_ADD) return dock_actions[1];
         if (row==DM_PREFS) return dock_actions[2];
+        if (row==DM_SAVE_PROFILE) return "Save profile as...";
         if (row==DM_ABOUT) return dock_actions[3];
         if (row==DM_ARTWORK) return "Reload artwork";
         if (row==DM_RESTART) return dock_actions[4];
@@ -181,6 +182,8 @@ static const char *popup_label_en(const struct NDDock *dock, int item)
         if (it->kind==ND_ITEM_DRAWER || it->kind==ND_ITEM_GROUP)
             return it->transient ? media_actions[item] : drawer_actions[item];
         if (it->kind==ND_ITEM_LAUNCH) return launcher_actions[item];
+        if(it->kind==ND_ITEM_PLUGIN && item==plugin_settings_action(dock,it)+2)
+            return "Retry plugin";
         if(it->kind==ND_ITEM_PLUGIN && !strcmp(nd_option_schema_id(&dock->conf,it->id),"SENSORS")){static const char *actions[]={"Sensor readings...","Next sensor","Previous sensor","Edit settings...","Remove"};return actions[item];}
         if (it->kind==ND_ITEM_PLUGIN && is_trash_tile(dock,dock->popup_item))
             return trash_actions[item];
@@ -663,6 +666,11 @@ static int plugin_popup_action(struct NDDock *dock, int index, int action)
         return 0;
     }
     if (action==settings+1) return remove_dragged_item(dock,index);
+    if (action==settings+2) {
+        int started=retry_failed_plugin(dock,index);
+        show_feedback(dock,started ? "Starting plugin" : "Plugin could not be started",!started);
+        return 0;
+    }
     if(!strcmp(nd_option_schema_id(&dock->conf,item->id),"SENSORS")){
         if(action>=0 && action<3)dock->plugin_event2[index]|=action==0 ? ND_EVENT2_SENSOR_DETAILS:action==1 ? ND_EVENT2_SENSOR_NEXT:ND_EVENT2_SENSOR_PREVIOUS;
         return 0;
@@ -857,6 +865,10 @@ static int dock_popup_action(struct NDDock *dock, int action)
         break;
     case DM_PREFS:
         if (!launch_companion(dock,"NovaDockPrefs",NULL) && dock->screen)
+            DisplayBeep(dock->screen);
+        break;
+    case DM_SAVE_PROFILE:
+        if (!launch_companion(dock,"NovaDockPrefs","LAYOUTS=1") && dock->screen)
             DisplayBeep(dock->screen);
         break;
     case DM_PROFILE_UPDATE:

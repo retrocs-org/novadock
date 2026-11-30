@@ -408,6 +408,11 @@ struct NDDock {
     struct NDRexxTrack rexx_track[ND_REXX_TRACK_MAX];
     /* Plugin wake-ups: the reply port's task from the latest exchange. */
     struct Task *plugin_task[ND_MAX_ITEMS];
+    struct {
+        struct Task *task;
+        char id[ND_ID_LEN];
+    } retired_plugins[ND_MAX_ITEMS];
+    int retired_plugins_count;
     struct NDPluginSupportStats plugin_support[ND_MAX_ITEMS];
     char plugin_support_id[ND_MAX_ITEMS][ND_ID_LEN];
     ULONG plugin_support_stamp[ND_MAX_ITEMS];
@@ -639,9 +644,13 @@ int launch_plugin_helper(struct NDDock *dock,int index,const char *verb,
                          const char *path);
 int is_trash_tile(const struct NDDock *dock,int index);
 void open_trash(struct NDDock *dock);
+int retire_removed_plugins(struct NDDock *dock,const struct NDConfig *old,
+                           const struct NDConfig *next,struct Task **tasks,int commit);
 void start_plugins(struct NDDock *dock, const struct NDConfig *previous);
 void remember_christmas(const struct NDConfig *cfg);
 void christmas_startup(struct NDDock *dock);
+int plugin_can_retry(const struct NDItem *item);
+int retry_failed_plugin(struct NDDock *dock,int index);
 void plugin_watchdog_tick(struct NDDock *dock,int quantum);
 struct NDItem *item_by_id(struct NDDock *dock, const char *id);
 void process_ipc(struct NDDock *dock, int quitting);

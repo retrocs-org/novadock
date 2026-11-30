@@ -18,7 +18,7 @@ $themes = require __DIR__ . '/includes/theme_catalog.php';
 <h2 id="<?= site_escape($anchor) ?>"><?= site_escape($group) ?></h2>
 <div class="plugin-list">
 <?php foreach ($catalog as $plugin): if ($plugin['group'] !== $group) continue; ?>
-<div class="plugin-entry" id="plugin-<?= strtolower(site_escape($plugin['executable'])) ?>" data-executable="<?= site_escape($plugin['executable']) ?>"><h3><?= site_escape($plugin['name']) ?> <small>Version <?= site_escape($plugin['version']) ?></small></h3><p><?= site_escape($plugin['description']) ?></p><?php if (isset($plugin['website'])): ?><p><a href="<?= site_escape($plugin['website']) ?>">BitSkim website &rarr;</a></p><?php endif; ?><?php if ($plugin['requires'] !== ''): ?><small><?= site_escape($plugin['requires']) ?></small><?php endif; ?></div>
+<div class="plugin-entry" id="plugin-<?= strtolower(site_escape($plugin['executable'])) ?>" data-executable="<?= site_escape($plugin['executable']) ?>"><h3><?= site_escape($plugin['name']) ?> <small>Version <?= site_escape($plugin['version']) ?></small></h3><p><?= site_escape($plugin['description']) ?></p><?php if (isset($plugin['website'])): ?><p><a href="<?= site_escape($plugin['website']) ?>">BitSkim website &rarr;</a></p><?php endif; ?><?php if ($plugin['requires'] !== ''): ?><p><strong>Setup and requirements.</strong> <?= site_escape($plugin['requires']) ?></p><?php endif; ?></div>
 <?php endforeach; ?>
 </div>
 <?php endforeach; ?>

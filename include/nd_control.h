@@ -4,6 +4,7 @@
  * caller must keep packet/reply port alive until dock replies. */
 #include <exec/types.h>
 #include "nd_alerts.h"
+#include "nd_health_snapshot.h"
 #include "nd_aminotis.h"
 #include <exec/ports.h>
 #define ND_CONTROL_PORT "NovaDock.Control.1"
@@ -32,6 +33,8 @@
 #define ND_CONTROL_SUPPORT_MARK 16U /* timestamp a reproduction step */
 #define ND_CONTROL_SUPPORT_FLUSH 15U /* apply support settings, flush bounded RAM capture */
 #define ND_CONTROL_ALERTS 14U /* bounded history: list, acknowledge or clear */
+#define ND_CONTROL_PLUGIN_HEALTH_LIST 19U
+#define ND_CONTROL_PLUGIN_RETRY 18U /* selected instance, failed launches only */
 #define ND_CONTROL_PLUGIN_HEALTH 13U /* selected-instance, read-only status */
 #define ND_DIAGNOSTIC_MAX_PLUGINS 12
 #define ND_DIAGNOSTIC_TICKS_PER_SECOND 50UL
@@ -143,6 +146,11 @@ struct NDControlPluginResourcesMessage {
  ULONG sample_remaining,sample_age;
  struct NDPluginResourceRow rows[ND_RESOURCE_PAGE];
 };
+struct NDControlHealthList {
+    struct NDControlMessage control;
+    struct NDHealthSnapshot snapshot;
+};
+
 struct NDControlPluginHealthMessage {
     struct NDControlMessage control;
     char id[20],value[32];

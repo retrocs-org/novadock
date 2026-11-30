@@ -17,7 +17,7 @@ def layouts_for(mode):
     if mode=='custom':return {1:{'appdir':'SYS:QA App Drawers','prefs':'SYS:QA Pref Drawers','shared':'SYS:NovaDock'},2:{'appdir':'QATests:QA App Drawers','prefs':'QATests:QA Pref Drawers','shared':'QATests:QA Shared Data/NovaDock'}}
     raise ValueError('Unknown QA layout')
 
-def prepare_script(source,volume,action,keep,level=0,layout=None):
+def prepare_script(source,volume,action,keep,level=0,layout=None,interrupt=False):
     nodes=parse(tokenize(source));changes=[]
     def emit(node):
         if isinstance(node,tuple):return '"'+node[2]+'"' if node[0]=='str' else str(level) if node[2]=='@user-level' else node[2]
@@ -39,6 +39,11 @@ def prepare_script(source,volume,action,keep,level=0,layout=None):
             if text.startswith('Also remove your NovaDock settings'):return str(keep)
             default=next(x for x in args if isinstance(x,dict) and head(x)=='default')
             return emit(default['items'][1])
+        if interrupt and name=='copyfiles' and any(
+                isinstance(arg,dict) and head(arg)=='prompt' and
+                arg['items'][1][2]=='Copying the bundled plugins' for arg in args):
+            changes.append('stop before bundled plugin copy')
+            return '(exit (quiet))'
         return '('+' '.join(emit(x) for x in node['items'])+')'
     return '(user 0)\n'+'\n'.join(emit(n) for n in nodes)+'\n',changes
 
@@ -80,6 +85,13 @@ def prepare(current,previous,output,layout_mode="standard"):
             for level,layout in layouts.items():
                 variant,_=prepare_script(source,'QATests:'+name+'/NovaDock',action,keep,level,layout)
                 (out/(name+'-'+mode+'-'+str(level))).write_text(variant,'ascii')
+        if name=='Current':
+            for level,layout in layouts.items():
+                variant,changes=prepare_script(source,'QATests:Current/NovaDock',0,1,
+                                               level,layout,interrupt=True)
+                if changes.count('stop before bundled plugin copy')!=1:
+                    raise ValueError('Installer interruption point changed')
+                (out/('Current-Interrupted-'+str(level))).write_text(variant,'ascii')
         item['logical_user_levels']=list(layouts)
         lines=[]
         for file in sorted(drawer.rglob('*')):

@@ -145,6 +145,10 @@ static LONG apply_configuration(struct NDDock *dock,const struct NDConfig *provi
     old = &dock->conf;
     memcpy(saved_history, dock->history, sizeof(dock->history));
     memcpy(saved_tasks,dock->plugin_task,sizeof(saved_tasks));
+    if (!retire_removed_plugins(dock,old,next,saved_tasks,0)) {
+        result=ND_CONTROL_NOMEM;
+        goto finish;
+    }
     memcpy(saved_woken,dock->plugin_woken,sizeof(saved_woken));
     memcpy(saved_wake,dock->plugin_wake_port,sizeof(saved_wake));
     memcpy(saved_updates,dock->diagnostic_plugin_updates,
@@ -262,6 +266,7 @@ static LONG apply_configuration(struct NDDock *dock,const struct NDConfig *provi
         update_live_window(dock);
         attach_appwindow(dock); /* existing registration retained; refresh Tools menu */
         rebuild_hotkeys(dock);
+        (void)retire_removed_plugins(dock,old,next,saved_tasks,1);
         start_plugins(dock,old);
     } else if (!open_window(dock)) {
         if (dock->window) { CloseWindow(dock->window); dock->window = NULL; }
@@ -293,6 +298,7 @@ static LONG apply_configuration(struct NDDock *dock,const struct NDConfig *provi
         new_action_items=NULL;
         attach_appwindow(dock);
         rebuild_hotkeys(dock);
+        (void)retire_removed_plugins(dock,old,next,saved_tasks,1);
         start_plugins(dock, old);
     }
     if(result==ND_CONTROL_OK)for(i=0;i<old->count;++i){
@@ -567,13 +573,34 @@ void process_control(struct NDDock *dock, int quitting)
                     q->sample_remaining=plugin_sampler_remaining(dock);q->sample_age=dock->plugin_cpu_stamp ? now-dock->plugin_cpu_stamp:ND_DIAGNOSTIC_AGE_UNKNOWN;m->result=ND_CONTROL_OK;
                 }
             }
-            else if(m->action==ND_CONTROL_PLUGIN_HEALTH &&
+            else if(m->action==ND_CONTROL_PLUGIN_HEALTH_LIST &&
+                    m->msg.mn_Length>=sizeof(struct NDControlHealthList)){
+                struct NDControlHealthList *list=(struct NDControlHealthList *)m;
+                int index;
+                list->snapshot.count=0;
+                for(index=0;index<dock->conf.count && list->snapshot.count<ND_HEALTH_ROWS;++index){
+                    const struct NDItem *item=&dock->conf.items[index];
+                    struct NDHealthRow *row;
+                    if(item->kind!=ND_ITEM_PLUGIN || !item->enabled)continue;
+                    row=&list->snapshot.rows[list->snapshot.count++];
+                    strcpy(row->id,item->id);
+                    row->online=(UWORD)(item->online!=0);
+                    row->stale=(UWORD)!strcmp(item->value,"NOT RESPONDING");
+                    strcpy(row->value,item->value);
+                }
+                m->result=ND_CONTROL_OK;
+            }
+            else if((m->action==ND_CONTROL_PLUGIN_HEALTH || m->action==ND_CONTROL_PLUGIN_RETRY) &&
                     m->msg.mn_Length>=sizeof(struct NDControlPluginHealthMessage)){
                 struct NDControlPluginHealthMessage *health=(struct NDControlPluginHealthMessage *)m;
                 int index;health->id[sizeof(health->id)-1]=0;health->online=health->stale=0;health->value[0]=0;
                 for(index=0;index<dock->conf.count;++index){
                     const struct NDItem *item=&dock->conf.items[index];
                     if(item->kind==ND_ITEM_PLUGIN && item->enabled && !strcmp(item->id,health->id)){
+                        if (m->action==ND_CONTROL_PLUGIN_RETRY) {
+                            if (retry_failed_plugin(dock,index)) m->result=ND_CONTROL_OK;
+                            break;
+                        }
                         health->online=(UWORD)(item->online!=0);
                         health->stale=(UWORD)!strcmp(item->value,"NOT RESPONDING");
                         strncpy(health->value,item->value,sizeof(health->value)-1);health->value[sizeof(health->value)-1]=0;
@@ -882,22 +909,53 @@ int save_profile(struct NDDock *dock,const char *name)
     show_feedback(dock,message,!ok);
     return ok;
 }
+/* A legacy client identifies itself by ID, not by executable. If a
+ * profile rebinds an active ID, save the target and retire the old host
+ * before exposing the replacement tile to plugin messages. */
+static int profile_rebinds_plugin(const struct NDConfig *current,
+                                  const struct NDConfig *next)
+{
+    int i,j;
+    for (i=0;i<next->count;++i) {
+        const struct NDItem *target=&next->items[i];
+        if (target->kind!=ND_ITEM_PLUGIN || !target->enabled) continue;
+        for (j=0;j<current->count;++j) {
+            const struct NDItem *old=&current->items[j];
+            if (old->kind==ND_ITEM_PLUGIN && old->enabled &&
+                !strcmp(old->id,target->id) &&
+                profile_cmp(old->command,target->command)) return 1;
+        }
+    }
+    return 0;
+}
+
 /* Switch to profile NAME: apply it like Preferences' Use and save it as the
  * current configuration.  Returns 1 on success. */
 int use_profile(struct NDDock *dock,const char *name)
 {
     struct NDConfig *full;
     char path[ND_COMMAND_LEN],message[120];
-    int ok=0;
+    int ok=0,restarting=0;
     if (!nd_profile_path(name,path,sizeof(path))) return 0;
     full=(struct NDConfig *)AllocVec(sizeof(*full),MEMF_PUBLIC|MEMF_CLEAR|MEMF_REVERSE);
     if (!full) return 0;
     if (nd_load_config(full,path)==0) {
         strcpy(full->profile,name);
-        ok=save_and_reload(dock,&full);
+        if (profile_rebinds_plugin(&dock->conf,full)) {
+            struct NDLayout layout;
+            if (dock->screen && nd_layout_fit_enabled(full,dock->screen->Width,
+                    dock->screen->Height,dock->screen->BarHeight,&layout) &&
+                queue_settings_save(dock,&full)) {
+                dock->rexx_apply_pending=0;
+                dock->restart_requested=1;
+                dock->running=0;
+                restarting=ok=1;
+            }
+        } else ok=save_and_reload(dock,&full);
     }
     if (full) FreeVec(full);
-    if (ok) sprintf(message,nd_trf("Switched to profile %s"),name);
+    if (restarting) strcpy(message,"Restarting NovaDock to switch plugin executables");
+    else if (ok) sprintf(message,nd_trf("Switched to profile %s"),name);
     else sprintf(message,nd_trf("Could not switch to profile %s"),name);
     show_feedback(dock,message,!ok);
     return ok;

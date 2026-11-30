@@ -72,7 +72,10 @@ int main(void)
  if(!installer("Current","Install")||!stop()||!verify("Current")||!preserved(0))goto done;puts("PASS: reinstall restores settings and Notes.");
  if(!installer("Current","Remove")||!removed(0))goto done;puts("PASS: complete removal keeps external Notes and unrelated files.");
  if(!installer("Previous","Install")||!stop()||!verify("Previous")||!fixtures())goto done;printf("PASS: previous %s installed with preservation fixtures.\n",previous_version);
- if(!installer("Current","Install")||!stop()||!verify("Current")||!preserved(1))goto done;printf("PASS: %s -> %s preserves settings, Notes and imported assets at selected paths.\n",previous_version,current_version);
+ if(!installer("Current","Interrupted")||!same("QATests:Current/NovaDock/NovaDock",application)||
+    !same("QATests:Previous/NovaDock/NovaDockPrefs",preferences)||!preserved(1))goto done;
+ puts("PASS: simulated interruption leaves a partial update and preserves user data.");
+ if(!installer("Current","Install")||!stop()||!verify("Current")||!preserved(1))goto done;printf("PASS: retry %s -> %s preserves settings, Notes and imported assets at selected paths.\n",previous_version,current_version);
  if(!installer("Current","Install")||!stop()||!verify("Current")||!preserved(1))goto done;puts("PASS: repeated update preserves all fixtures.");
  if(!installer("Current","Remove")||!removed(0))goto done;
  }

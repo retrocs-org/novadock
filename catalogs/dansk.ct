@@ -572,3 +572,15 @@ MSG_0226
 MSG_0227
 Genindlæs ikoner
 ; Reload artwork
+MSG_0228
+Starter plugin
+; Starting plugin
+MSG_0229
+Plugin kunne ikke startes
+; Plugin could not be started
+MSG_0230
+Gem profil som...
+; Save profile as...
+MSG_0231
+Prøv plugin igen
+; Retry plugin

@@ -1,5 +1,59 @@
 # Future work
 
+## NovaDock 0.7 plan
+
+Focus on moving a setup between Amigas, recovering from a failed upgrade and
+making the website easier to use from Workbench.
+
+### NovaDock
+
+- [x] Add profile export and import with a preview, missing plugin/theme
+  warnings and duplicate-name protection. Exclude Notes, plugin options,
+  hooks and launch arguments from portable profiles.
+- [x] Verify profile export, import, path remapping, cancellation and
+  case-insensitive duplicate detection on emulated 68000 and 68060 systems.
+- [x] Check ARexx LIST STEM against Workbench 3.2.3 and add it to native release QA.
+- [x] Add manual retry and companion-service guidance for plugin failures.
+- [x] Exercise upgrades from published 0.6 with custom paths on the system
+  and secondary volumes. The native fixture stopped after replacing the
+  executable, then verified that retry preserved settings, Notes and imported
+  components. Repeat on the final release candidate.
+- [x] Compare startup, Preferences opening and idle CPU on emulated 68000 and
+  68060 configurations. Startup held at 24 and 15 ticks respectively.
+  Preferences openings changed by at most one 50 Hz tick. Median idle CPU
+  was 1% for both versions on both configurations.
+
+- [x] Restart the dock when a profile binds an existing ID to a different
+  executable. On Workbench 3.2.3, switching CLOCK to an absent executable
+  now reports MISSING PLUGIN instead of showing the old clock value.
+- [x] Exercise a delayed launcher, drawer scan and busy plugin during a
+  native profile switch. The drawer stays closed, launch feedback retains
+  the original label, and the former plugin receives QUIT before replacement.
+- [x] Time Plugin Health with 64 configured tiles on an emulated 68000.
+  With an unresponsive dock, the first rows dropped from 55 to 6 ticks
+  and closing the window dropped from 48 to 2 ticks (50 Hz).
+
+- [x] Switch profiles on Workbench with write-protected ENVARC. The session
+  remains responsive, the saved profile is preserved, and retries persist
+  the newest selection once ENVARC is writable. Verify startup from a fresh
+  ENV loads the recovered profile.
+
+Use Beam68 for keyboard-driven application launching.
+
+### Public website
+
+- [x] Add a Start Here guide for clean install, upgrading, and troubleshooting
+  on classic Workbench, with links from Downloads and Support.
+- [x] Show when Downloads is using saved data and keep the GitHub release link
+  visible. Verify 0.6 remains the download while 0.7 is in progress.
+- [x] Make the existing plugin index's setup requirements easy to spot.
+- [x] Open rendered Downloads, Start Here, Support and Marketplace pages
+  in NetSurf on AmigaOS 3. Verify the 0.6 GitHub release, installer, SDK and
+  checksum links before deploying the website.
+
+Defer plugin package installation until package compatibility, integrity and
+recovery rules are defined. Keep the 0.7 changelog limited to completed work.
+
 ## Dock appearance
 
 - [x] Add an opt-in ILBM background for dock themes.

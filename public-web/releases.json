@@ -1,10 +1,24 @@
 [
   {
-    "version": "0.6",
-    "tag": "0.6",
+    "version": "0.7",
+    "tag": "0.7",
     "status": "upcoming",
     "prerelease": false,
     "date": null,
+    "release_url": "https://github.com/retrocs-org/novadock/releases/tag/0.7",
+    "binary_url": "https://github.com/retrocs-org/novadock/releases/download/0.7/NovaDock-0.7.lha",
+    "source_url": "https://github.com/retrocs-org/novadock/archive/refs/tags/0.7.zip",
+    "source_tar_url": "https://github.com/retrocs-org/novadock/archive/refs/tags/0.7.tar.gz",
+    "sdk_url": "https://github.com/retrocs-org/novadock/releases/download/0.7/NovaDock-0.7-plugin-sdk.zip",
+    "sdk_checksums_url": "https://github.com/retrocs-org/novadock/releases/download/0.7/NovaDock-0.7-plugin-sdk.zip.sha256",
+    "checksums_url": "https://github.com/retrocs-org/novadock/releases/download/0.7/NovaDock-0.7.lha.sha256"
+  },
+  {
+    "version": "0.6",
+    "tag": "0.6",
+    "status": "published",
+    "prerelease": false,
+    "date": "2026-11-27",
     "release_url": "https://github.com/retrocs-org/novadock/releases/tag/0.6",
     "binary_url": "https://github.com/retrocs-org/novadock/releases/download/0.6/NovaDock-0.6.lha",
     "source_url": "https://github.com/retrocs-org/novadock/archive/refs/tags/0.6.zip",

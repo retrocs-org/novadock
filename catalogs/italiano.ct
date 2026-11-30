@@ -572,3 +572,15 @@ MSG_0226
 MSG_0227
 Ricarica icone
 ; Reload artwork
+MSG_0228
+Avvio del plugin
+; Starting plugin
+MSG_0229
+Impossibile avviare il plugin
+; Plugin could not be started
+MSG_0230
+Salva profilo come...
+; Save profile as...
+MSG_0231
+Riprova il plugin
+; Retry plugin

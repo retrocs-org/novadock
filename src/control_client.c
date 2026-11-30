@@ -288,15 +288,40 @@ LONG nd_control_diagnostics(struct NDDiagnosticsSnapshot *snapshot)
     return result;
 }
 
-LONG nd_control_plugin_health(const char *id,struct NDControlPluginHealthMessage *health)
+static LONG plugin_health_exchange(const char *id,struct NDControlPluginHealthMessage *health,UWORD action)
 {
  struct NDControlPluginHealthMessage packet;LONG result;
  if(!id || !health || !*id || strlen(id)>=sizeof(packet.id))return ND_CONTROL_INVALID;
  memset(&packet,0,sizeof(packet));packet.control.magic=ND_CONTROL_MAGIC;
- packet.control.version=ND_CONTROL_VERSION;packet.control.action=ND_CONTROL_PLUGIN_HEALTH;
+ packet.control.version=ND_CONTROL_VERSION;packet.control.action=action;
  packet.control.result=ND_CONTROL_NOHOST;strcpy(packet.id,id);
  result=control_exchange(&packet,sizeof(packet),1UL);
  if(result==ND_CONTROL_OK)*health=packet;return result;
+}
+
+LONG nd_control_plugin_health(const char *id,struct NDControlPluginHealthMessage *health)
+{
+    return plugin_health_exchange(id,health,ND_CONTROL_PLUGIN_HEALTH);
+}
+
+LONG nd_control_health_list(struct NDHealthSnapshot *health)
+{
+    struct NDControlHealthList packet;
+    LONG result;
+    if (!health) return ND_CONTROL_INVALID;
+    memset(&packet,0,sizeof(packet));
+    packet.control.magic=ND_CONTROL_MAGIC;
+    packet.control.version=ND_CONTROL_VERSION;
+    packet.control.action=ND_CONTROL_PLUGIN_HEALTH_LIST;
+    result=control_exchange(&packet,sizeof(packet),1UL);
+    if (result==ND_CONTROL_OK) *health=packet.snapshot;
+    return result;
+}
+
+LONG nd_control_plugin_retry(const char *id)
+{
+    struct NDControlPluginHealthMessage health;
+    return plugin_health_exchange(id,&health,ND_CONTROL_PLUGIN_RETRY);
 }
 
 LONG nd_control_alerts(struct NDControlAlertsMessage *request)

@@ -8,6 +8,7 @@ int main(void)
 {
     struct NDConfig current,saved;
     char path[100];
+    const char *export_path="nd-portable-layout-test.cfg";
     int option_count;
     nd_default_config(&current);
     saved=current;
@@ -50,5 +51,45 @@ int main(void)
     assert(nd_config_set_theme(&saved,"Nord"));
     assert(nd_layout_apply(&current,&saved));
     assert(!strcmp(nd_config_theme_id(&current),"Nord"));
+    assert(nd_add_launcher(&saved,ND_ITEM_LAUNCH,"Command","login password=private",
+                           NULL));
+    assert(nd_set_launcher_action(&saved,saved.count-1,ND_LAUNCH_CLI,
+                                  "private-argument","SYS:",NULL,1));
+    assert(nd_option_define(&saved,"THIRDPARTY","TOKEN","Token","TEXT","",""));
+    assert(nd_option_set(&saved,"THIRDPARTY","TOKEN","private-token"));
+    saved.hook_count=1;
+    strcpy(saved.hooks[0].command,"private-hook");
+    strcpy(saved.profile,"Private profile");
+    saved.background_transparency=42;
+    assert(nd_layout_portable(&current,&saved));
+    assert(current.background_transparency==42);
+    assert(!current.option_count && !current.def_count && !current.hook_count);
+    assert(!current.profile[0] && !current.unknown_count);
+    assert(current.items[current.count-1].kind==ND_ITEM_SPACER);
+    assert(!current.items[current.count-1].command[0]);
+    assert(nd_write_config(&current,export_path));
+    assert(nd_load_config(&saved,export_path)==0);
+    assert(!nd_option_get(&saved,"THIRDPARTY","TOKEN") && !saved.hook_count);
+    current.count=0;
+    assert(nd_add_launcher(&current,ND_ITEM_DRAWER,"Games","Work:Games",NULL));
+    assert(nd_add_launcher(&current,ND_ITEM_LAUNCH,"Game","Work:Games/My Game",NULL));
+    assert(nd_add_launcher(&current,ND_ITEM_DRAWER,"Other","Work:GamesExtra",NULL));
+    assert(nd_layout_remap(&current,"work:games","Games:")==2);
+    assert(!strcmp(current.items[0].command,"Games:"));
+    assert(!strcmp(current.items[1].command,"Games:My Game"));
+    assert(!strcmp(current.items[2].command,"Work:GamesExtra"));
+    assert(nd_layout_remap(&current,"Games:","Storage:Shared/Games")==2);
+    assert(!strcmp(current.items[1].command,"Storage:Shared/Games/My Game"));
+    {
+        char oversized[ND_COMMAND_LEN];
+        memset(oversized,'x',sizeof(oversized)-1);
+        oversized[0]='G';oversized[1]=':';
+        oversized[sizeof(oversized)-1]=0;
+        assert(nd_layout_remap(&current,"Storage:Shared/Games",oversized)==-1);
+        assert(!strcmp(current.items[0].command,"Storage:Shared/Games"));
+        assert(!strcmp(current.items[1].command,"Storage:Shared/Games/My Game"));
+    }
+    remove(export_path);
+    remove("nd-portable-layout-test.cfg.good");
     return 0;
 }

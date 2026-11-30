@@ -113,6 +113,15 @@ static const char *item_kind_name(const struct NDItem *item)
     }
     return "UNKNOWN";
 }
+static LONG set_stem_value(struct RexxMsg *msg,const char *name,const char *value)
+{
+    /* The OS 3.2 library performs the variable update in the caller's
+     * context. Keep the original amiga.lib entry point on older systems. */
+    if (((struct Library *)RexxSysBase)->lib_Version>=47)
+        return SetRexxVarFromMsg(name,msg,value);
+    return SetRexxVar(msg,name,value,(LONG)strlen(value));
+}
+
 /* LIST STEM name.: name.COUNT, and name.n.LABEL/KIND/ID/VALUE for every
  * visible tile (1-based, the same numbers OPEN/MOVE/CLICK use).  The
  * variables are set in the calling script while it waits for this reply. */
@@ -122,21 +131,21 @@ static int rexx_list_stem(struct NDDock *dock,struct RexxMsg *m,const char *stem
     int i;
     sprintf(number,"%d",dock->conf.count);
     sprintf(name,"%sCOUNT",stem);
-    if (SetRexxVar(m,name,number,(LONG)strlen(number))) return 0;
+    if (set_stem_value(m,name,number)) return 0;
     for (i=0;i<dock->conf.count;++i) {
         const struct NDItem *item=&dock->conf.items[i];
         const char *id=item->kind==ND_ITEM_PLUGIN ? item->id : "";
         const char *value=item->kind==ND_ITEM_PLUGIN ? item->value : "";
         const char *kind=item_kind_name(item);
         sprintf(name,"%s%d.LABEL",stem,i+1);
-        if (SetRexxVar(m,name,(STRPTR)item->label,(LONG)strlen(item->label)))
+        if (set_stem_value(m,name,item->label))
             return 0;
         sprintf(name,"%s%d.KIND",stem,i+1);
-        if (SetRexxVar(m,name,(STRPTR)kind,(LONG)strlen(kind))) return 0;
+        if (set_stem_value(m,name,kind)) return 0;
         sprintf(name,"%s%d.ID",stem,i+1);
-        if (SetRexxVar(m,name,(STRPTR)id,(LONG)strlen(id))) return 0;
+        if (set_stem_value(m,name,id)) return 0;
         sprintf(name,"%s%d.VALUE",stem,i+1);
-        if (SetRexxVar(m,name,(STRPTR)value,(LONG)strlen(value))) return 0;
+        if (set_stem_value(m,name,value)) return 0;
     }
     return 1;
 }

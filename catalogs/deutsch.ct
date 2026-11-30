@@ -572,3 +572,15 @@ MSG_0226
 MSG_0227
 Grafiken neu laden
 ; Reload artwork
+MSG_0228
+Plugin wird gestartet
+; Starting plugin
+MSG_0229
+Plugin konnte nicht gestartet werden
+; Plugin could not be started
+MSG_0230
+Profil speichern unter...
+; Save profile as...
+MSG_0231
+Plugin erneut starten
+; Retry plugin

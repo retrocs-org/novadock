@@ -572,3 +572,15 @@ MSG_0226
 MSG_0227
 Ladda om ikoner
 ; Reload artwork
+MSG_0228
+Startar insticksmodulen
+; Starting plugin
+MSG_0229
+Insticksmodulen kunde inte startas
+; Plugin could not be started
+MSG_0230
+Spara profil som...
+; Save profile as...
+MSG_0231
+Försök starta insticksmodulen igen
+; Retry plugin

@@ -787,8 +787,8 @@ static void show_tooltip_window(struct NDDock *dock, int index)
         if(state){
             sprintf(heading,"%.31s - %s",it->label,nd_tile_state_name(state));name=heading;h=35;
             if(!strcmp(it->value,"STARTING"))second_line="Waiting for the plugin's first reading.";
-            else if(!strcmp(it->value,"MISSING PLUGIN"))second_line="Plugin executable is missing. Check Plugins or reinstall it.";
-            else if(!strcmp(it->value,"FAILED TO START"))second_line="Could not start the plugin. Check Diagnostics and available memory.";
+            else if(!strcmp(it->value,"MISSING PLUGIN"))second_line="Reinstall the plugin, then choose Retry plugin from its menu.";
+            else if(!strcmp(it->value,"FAILED TO START"))second_line="Check Diagnostics, then choose Retry plugin from its menu.";
             else if(!strcmp(it->value,"NOT RESPONDING"))second_line="Plugin stopped responding. Open Diagnostics.";
             else if(!it->online)second_line="Plugin is not running. Check Plugins or Diagnostics.";
             else{struct NDPluginHealth health=nd_plugin_health(schema,1,0,it->value);

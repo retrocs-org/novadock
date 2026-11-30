@@ -575,3 +575,15 @@ MSG_0226 (226//)
 ;
 MSG_0227 (227//)
 Reload artwork
+;
+MSG_0228 (228//)
+Starting plugin
+;
+MSG_0229 (229//)
+Plugin could not be started
+;
+MSG_0230 (230//)
+Save profile as...
+;
+MSG_0231 (231//)
+Retry plugin

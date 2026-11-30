@@ -53,6 +53,8 @@
 #define M_REMOVE 615
 #define M_DETAIL 620
 #define M_REFRESH 621
+#define M_HEALTH 622
+#define M_RETRY 623
 
 #define D_VERSION 0
 #define D_AUTHOR 1
@@ -75,6 +77,9 @@ struct ManagerPage {
     struct Screen *screen;
     struct Window *win;
     struct Gadget *gadgets,*last,*list,*remove,*refresh,*import,*detail[D_LINES];
+    struct Gadget *retry,*settings;
+    unsigned char row_retry[ND_MAX_ITEMS];
+    int health_view;
     APTR vi;
     struct NDPrefsLayout layout;
     struct List rows;
@@ -84,7 +89,9 @@ struct ManagerPage {
     char text[ND_MAX_ITEMS][64];
     struct NDPluginSummary installed[ND_PLUGIN_CATALOG_MAX];
     int installed_count;
-    struct NDTask catalog_job;
+    struct NDTask catalog_job,health_job;
+    struct NDHealthSnapshot health_snapshot;
+    int health_result;
     int catalog_loading,detail_ready,detail_found;
     char select_id[20],detail_id[20];
     int row_installed[ND_MAX_ITEMS];
@@ -178,6 +185,7 @@ static void add_row(struct ManagerPage *p,const char *id,const char *name,
     strncpy(p->ids[r],id,sizeof(p->ids[r])-1);p->ids[r][sizeof(p->ids[r])-1]=0;
     strncpy(p->names[r],name,sizeof(p->names[r])-1);
     p->names[r][sizeof(p->names[r])-1]=0;
+    p->row_retry[r]=0;
     p->row_installed[r]=s ? (int)(s-p->installed) : -1;
     sprintf(p->text[r],"%-20.20s %-8.8s %s",name,plugin_version(p,id),
             s && s->problem[0] ? "Needs repair" : tile_status(tiles,status));
@@ -237,6 +245,14 @@ static void wrap_two(const char *text,char *one,char *two,int width)
     strncpy(two,text+cut,(size_t)width);two[width]=0;
 }
 
+static const struct NDHealthRow *health_row(const struct ManagerPage *p,const char *id)
+{
+    int i;
+    for (i=0;i<p->health_snapshot.count;++i)
+        if (!strcmp(p->health_snapshot.rows[i].id,id)) return &p->health_snapshot.rows[i];
+    return NULL;
+}
+
 static int manager_manifest(struct ManagerPage *p,const char *id);
 static void show_details(struct ManagerPage *p)
 {
@@ -293,7 +309,14 @@ static void show_details(struct ManagerPage *p)
                  p->detail_text[D_ABOUT],p->detail_text[D_ABOUT2],46);
         if(tiles>0 && p->win){
             struct NDControlPluginHealthMessage live;LONG rc;
-            rc=nd_control_plugin_health(id,&live);
+            if (p->health_view) {
+                const struct NDHealthRow *row=health_row(p,id);
+                rc=row ? ND_CONTROL_OK : p->health_result;
+                if (row) {
+                    live.online=row->online;live.stale=row->stale;
+                    strcpy(live.value,row->value);
+                } else if (rc==ND_CONTROL_OK) rc=ND_CONTROL_INVALID;
+            } else rc=nd_control_plugin_health(id,&live);
             if(rc==ND_CONTROL_OK){
                 struct NDPluginHealth health=nd_plugin_health(nd_option_schema_id(p->cfg,id),live.online,live.stale,live.value);
                 sprintf(p->detail_text[D_DOCK],"%.18s: %.25s",health.label,live.value);
@@ -310,8 +333,13 @@ render_details:
     for (i=0;i<D_LINES;++i)
         GT_SetGadgetAttrs(p->detail[i],p->win,NULL,
                           GTTX_Text,(ULONG)p->detail_text[i],TAG_DONE);
+    GT_SetGadgetAttrs(p->settings,p->win,NULL,GA_Disabled,
+        (ULONG)(!p->output || !p->has_settings || !p->health_view ||
+                 p->selected<0 || dock_tiles(p,p->ids[p->selected],NULL,NULL)<=0),TAG_DONE);
+    GT_SetGadgetAttrs(p->retry,p->win,NULL,GA_Disabled,
+        (ULONG)(!p->health_view || p->selected<0 || !p->row_retry[p->selected]),TAG_DONE);
     GT_SetGadgetAttrs(p->remove,p->win,NULL,
-                      GA_Disabled,(ULONG)(p->can_remove ? FALSE : TRUE),TAG_DONE);
+                      GA_Disabled,(ULONG)(p->can_remove && !p->health_view ? FALSE : TRUE),TAG_DONE);
 }
 
 static void say(struct ManagerPage *p,const char *text,int beep)
@@ -325,7 +353,7 @@ static void say(struct ManagerPage *p,const char *text,int beep)
 }
 
 static void catalog_controls(struct ManagerPage *p)
-{int busy=p->catalog_job.port!=NULL;if(!p->win)return;GT_SetGadgetAttrs(p->refresh,p->win,NULL,GA_Disabled,(ULONG)busy,TAG_DONE);GT_SetGadgetAttrs(p->import,p->win,NULL,GA_Disabled,(ULONG)busy,TAG_DONE);GT_SetGadgetAttrs(p->list,p->win,NULL,GA_Disabled,(ULONG)p->catalog_loading,TAG_DONE);}
+{int busy=p->catalog_job.port!=NULL;if(!p->win)return;GT_SetGadgetAttrs(p->refresh,p->win,NULL,GA_Disabled,(ULONG)busy,TAG_DONE);GT_SetGadgetAttrs(p->import,p->win,NULL,GA_Disabled,(ULONG)(busy || p->health_view),TAG_DONE);GT_SetGadgetAttrs(p->list,p->win,NULL,GA_Disabled,(ULONG)p->catalog_loading,TAG_DONE);}
 static int manager_manifest(struct ManagerPage *p,const char *id)
 {if(nd_manifest_builtin(nd_option_schema_id(p->cfg,id),&p->entry.manifest)){p->entry.command[0]=0;return 1;}if(p->detail_ready&&!strcmp(p->detail_id,id)){if(p->detail_found)p->entry=p->other;return p->detail_found;}if(p->catalog_job.port)return -1;strncpy(p->detail_id,id,19);p->detail_id[19]=0;p->detail_ready=0;if(!nd_catalog_job_start(&p->catalog_job,ND_CATALOG_LOOKUP,id,0)){say(p,"NovaDock Plugins - cannot start details worker; retry Refresh",0);return 0;}catalog_controls(p);return -1;}
 static void rescan(struct ManagerPage *p,const char *select_id)
@@ -336,6 +364,71 @@ static void catalog_result(struct ManagerPage *p)
  else if(reply->action==ND_CATALOG_INVENTORY){p->installed_count=work->count;memcpy(p->installed,work->value.rows,(size_t)work->count*sizeof(*p->installed));p->catalog_loading=0;GT_SetGadgetAttrs(p->list,p->win,NULL,GTLV_Labels,(ULONG)~0,TAG_DONE);build_rows(p);for(i=0;i<p->count;++i)if(!strcmp(p->ids[i],p->select_id))p->selected=i;if(work->count>=ND_PLUGIN_CATALOG_MAX){static char full[80];sprintf(full,"NovaDock Plugins - showing the first %d installed plugins",ND_PLUGIN_CATALOG_MAX);say(p,full,0);}GT_SetGadgetAttrs(p->list,p->win,NULL,GTLV_Labels,(ULONG)&p->rows,GTLV_Selected,(ULONG)(p->selected<0 ? ~0UL:(ULONG)p->selected),GTLV_MakeVisible,(ULONG)(p->selected<0 ? 0:p->selected),TAG_DONE);say(p,"NovaDock Preferences - Plugins",0);}
  else if(reply->action==ND_CATALOG_LOOKUP){p->detail_found=work->count==1;p->detail_ready=1;if(p->detail_found)p->other=work->value.entry;}
  FreeVec(reply);catalog_controls(p);show_details(p);}
+
+static void render_health(struct ManagerPage *p)
+{
+    int i,j,have_selection=0;
+    char selected[20]="";
+    if (p->selected>=0 && p->selected<p->count) strcpy(selected,p->ids[p->selected]);
+    GT_SetGadgetAttrs(p->list,p->win,NULL,GTLV_Labels,~0UL,TAG_DONE);
+    NewList(&p->rows);p->count=0;p->selected=-1;
+    for (i=0;i<p->cfg->count && p->count<ND_MAX_ITEMS;++i) {
+        const struct NDItem *item=&p->cfg->items[i];
+        const struct NDHealthRow *live;
+        const char *status;
+        int row=p->count;
+        if (item->kind!=ND_ITEM_PLUGIN || !item->enabled || !item->id[0]) continue;
+        for (j=0;j<row;++j) if (!strcmp(p->ids[j],item->id)) break;
+        if (j<row) continue;
+        add_row(p,item->id,item->label,1);
+        live=health_row(p,item->id);
+        if (live) {
+            struct NDPluginHealth health=nd_plugin_health(nd_option_schema_id(p->cfg,item->id),
+                    live->online,live->stale,live->value);
+            status=health.label;
+            p->row_retry[row]=!live->online && (!strcmp(live->value,"MISSING PLUGIN") ||
+                                                !strcmp(live->value,"FAILED TO START"));
+            if (!strcmp(live->value,"FAILED TO START")) status="Failed to start";
+        } else if (p->health_job.port) status="Checking...";
+        else status=p->health_result==ND_CONTROL_OK ? "No live status" : "Status unavailable";
+        sprintf(p->text[row],"%-21.21s %s",item->label,status);
+        if (!strcmp(item->id,selected)) {p->selected=row;have_selection=1;}
+    }
+    if (!have_selection && p->count) p->selected=0;
+    GT_SetGadgetAttrs(p->list,p->win,NULL,GTLV_Labels,(ULONG)&p->rows,
+        GTLV_Selected,(ULONG)(p->selected<0 ? ~0UL : (ULONG)p->selected),TAG_DONE);
+    catalog_controls(p);
+    say(p,p->count ? "NovaDock Preferences - Plugin Health" :
+                     "NovaDock Plugin Health - no enabled plugins",0);
+    show_details(p);
+}
+
+static void refresh_health(struct ManagerPage *p)
+{
+    nd_task_close(&p->health_job);
+    p->health_snapshot.count=0;
+    p->health_result=ND_CONTROL_INVALID;
+    (void)nd_catalog_job_start(&p->health_job,ND_CATALOG_HEALTH,NULL,0);
+    render_health(p);
+}
+
+static void poll_health(struct ManagerPage *p)
+{
+    struct NDTaskPacket *reply;
+    int pending=p->health_job.port!=NULL,updated;
+    reply=nd_task_poll(&p->health_job);
+    updated=reply!=NULL;
+    if (reply) {
+        const struct NDCatalogWork *work=(const struct NDCatalogWork *)reply->data;
+        p->health_result=reply->result;
+        if (reply->action==ND_CATALOG_HEALTH && reply->bytes==sizeof(*work) &&
+            !reply->result && work->value.health.count<=ND_HEALTH_ROWS)
+            p->health_snapshot=work->value.health;
+        FreeVec(reply);
+    }
+    if ((updated || (pending && !p->health_job.port)) && p->health_view)
+        render_health(p);
+}
 
 /* AmigaDOS file names compare without regard to case. */
 static int same_name(const char *a,const char *b)
@@ -604,6 +697,11 @@ static int open_manager(struct ManagerPage *p)
     p->import=p->last;
     if (!m_button(p,492,181,100,M_REMOVE,"Remove...")) return 0;
     p->remove=p->last;
+    if (!m_button(p,256,181,120,M_HEALTH,"Plugin Health")) return 0;
+    if (!m_button(p,150,205,105,M_SETTINGS,"Settings...")) return 0;
+    p->settings=p->last;
+    if (!m_button(p,262,205,125,M_RETRY,"Retry plugin")) return 0;
+    p->retry=p->last;
     if (!m_button(p,414,205,90,M_USE,"Use") ||
         !m_button(p,510,205,90,M_SAVE,"Save")) return 0;
     p->win=OpenWindowTags(NULL,WA_PubScreen,(ULONG)p->screen,
@@ -647,8 +745,9 @@ int nd_pluginmanager_prefs_run(int argc,char **argv,char *plugin,int plugin_size
     if(!nd_catalog_job_start(&p->catalog_job,ND_CATALOG_INVENTORY,NULL,0)){p->catalog_loading=0;say(p,"NovaDock Plugins - scan could not start; retry Refresh",0);}else say(p,"NovaDock Preferences - Plugins - Loading...",0);
     catalog_controls(p);
     while (!p->done) {
-        Wait((1UL<<p->win->UserPort->mp_SigBit)|nd_task_signals(&p->catalog_job));
+        Wait((1UL<<p->win->UserPort->mp_SigBit)|nd_task_signals(&p->catalog_job)|nd_task_signals(&p->health_job));
         catalog_result(p);
+        poll_health(p);
         while ((msg=GT_GetIMsg(p->win->UserPort))!=NULL) {
             cls=msg->Class;code=msg->Code;
             id=msg->IAddress ? ((struct Gadget *)msg->IAddress)->GadgetID : 0;
@@ -660,9 +759,27 @@ int nd_pluginmanager_prefs_run(int argc,char **argv,char *plugin,int plugin_size
             } else if (cls==IDCMP_GADGETUP) {
                 if (id==M_LIST) {
                     if ((int)code<p->count) {p->selected=(int)code;show_details(p);}
-                } else if (id==M_REFRESH && !p->catalog_job.port) {rescan(p,NULL);}
-                else if (id==M_IMPORT) import_plugin(p);
-                else if (id==M_REMOVE) remove_plugin(p);
+                } else if (id==M_HEALTH && !p->catalog_job.port) {
+                    p->health_view=!p->health_view;
+                    if (p->health_view) refresh_health(p);
+                    else {nd_task_close(&p->health_job);rescan(p,NULL);}
+                } else if (id==M_REFRESH && !p->catalog_job.port) {
+                    if (p->health_view) refresh_health(p);
+                    else rescan(p,NULL);
+                } else if (id==M_SETTINGS && p->health_view && p->has_settings &&
+                           p->output && p->output_size>0 && p->selected>=0) {
+                    strncpy(p->output,p->ids[p->selected],p->output_size-1);
+                    p->output[p->output_size-1]=0;
+                    p->done=1;p->result=ND_PREF_NAV_PLUGINS;
+                } else if (id==M_RETRY && p->health_view && p->selected>=0 &&
+                           p->row_retry[p->selected]) {
+                    LONG result=nd_control_plugin_retry(p->ids[p->selected]);
+                    refresh_health(p);
+                    if (result!=ND_CONTROL_OK)
+                        say(p,"NovaDock Plugin Health - retry did not start; check dependency",1);
+                }
+                else if (id==M_IMPORT && !p->health_view) import_plugin(p);
+                else if (id==M_REMOVE && !p->health_view) remove_plugin(p);
                 else if (id==M_USE) {
                     if (commit(p,0)) {p->done=1;p->result=0;}
                     else DisplayBeep(p->screen);
@@ -680,6 +797,7 @@ int nd_pluginmanager_prefs_run(int argc,char **argv,char *plugin,int plugin_size
     }
     result=p->result;
 done:
+    nd_task_close(&p->health_job);
     nd_task_close(&p->catalog_job);
     if (p->win) CloseWindow(p->win);
     if (p->gadgets) FreeGadgets(p->gadgets);

@@ -26,6 +26,9 @@ static struct NDPluginHealth nd_plugin_health(const char *schema,int online,int 
   else if(nd_health_has(value,"unavailable")){h.label="Unavailable";h.help="Check the selected entity in Home Assistant; no controls are sent while unavailable.";}
   else if(nd_health_has(value,"failed") || nd_health_has(value,"stale")){h.label="Connection issue";h.help="Check AmiHASSPrefs status and logs for network, server, token, curl or TLS errors.";}
   else if(nd_health_has(value,"Waiting") || nd_health_has(value,"busy")){h.label="Waiting";h.help="AmiHASS is updating. Use its Preferences status/logs if the wait persists.";}
+ }else if(!strcmp(schema,"AMINOTIS")){
+  if(!strcmp(value,"AmiNotis not running")){h.label="Service stopped";h.help="Start the AmiNotis service. The tile reconnects automatically.";}
+  else if(!strcmp(value,"AmiNotis update needed")){h.label="Needs update";h.help="Update the separately installed AmiNotis service.";}
  }else if(!strcmp(schema,"NET")){
   if(!strcmp(value,"OFFLINE")){h.label="Network offline";h.help="The plugin is running. Use Online to connect, or open Network details to inspect the stack.";}
   else if(!strcmp(value,"ACTION FAILED") || !strcmp(value,"WORKER FAILED") || !strcmp(value,"NO REPLY")){h.label="Connection issue";h.help="Open Network details to inspect the failed operation and driver status.";}

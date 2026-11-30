@@ -122,6 +122,59 @@ static int plugin_launch_feedback(struct NDDock *dock,int index,const char *stat
     item->online=0;strcpy(item->value,status);item->meter=ND_NO_METER;
     sync_plugin_twins(dock,index);mark_tile_dirty(dock,index);return result;
 }
+/* Removed clients may still be running a worker. Keep their IDs unavailable
+ * until the producer task exits, even if a later profile adds the ID back. */
+static void prune_retired_plugins(struct NDDock *dock)
+{
+    int i=0;
+    while (i<dock->retired_plugins_count) {
+        if (task_exists(dock->retired_plugins[i].task)) ++i;
+        else {
+            --dock->retired_plugins_count;
+            dock->retired_plugins[i]=dock->retired_plugins[dock->retired_plugins_count];
+        }
+    }
+}
+
+static int plugin_id_retired(const struct NDDock *dock,const char *id)
+{
+    int i;
+    for (i=0;i<dock->retired_plugins_count;++i)
+        if (!strcmp(dock->retired_plugins[i].id,id)) return 1;
+    return 0;
+}
+
+int retire_removed_plugins(struct NDDock *dock,const struct NDConfig *old,
+                           const struct NDConfig *next,struct Task **tasks,int commit)
+{
+    int i,j,count;
+    prune_retired_plugins(dock);
+    count=dock->retired_plugins_count;
+    for (i=0;i<old->count;++i) {
+        const struct NDItem *item=&old->items[i];
+        if (item->kind!=ND_ITEM_PLUGIN || !tasks[i] || !task_exists(tasks[i]) ||
+            plugin_id_retired(dock,item->id)) continue;
+        for (j=0;j<i;++j)
+            if (old->items[j].kind==ND_ITEM_PLUGIN && tasks[j] &&
+                !strcmp(old->items[j].id,item->id) && task_exists(tasks[j])) break;
+        if (j<i) continue;
+        for (j=0;j<next->count;++j)
+            if (next->items[j].kind==ND_ITEM_PLUGIN && !strcmp(next->items[j].id,item->id)) break;
+        if (j<next->count) continue;
+        if (count==ND_MAX_ITEMS) return 0;
+        if (commit) {
+            strcpy(dock->retired_plugins[count].id,item->id);
+            dock->retired_plugins[count].task=tasks[i];
+            ++dock->retired_plugins_count;
+            Forbid();
+            if (task_exists(tasks[i])) Signal(tasks[i],ND_WAKE_SIGNAL);
+            Permit();
+        }
+        ++count;
+    }
+    return 1;
+}
+
 static int launch_plugin(struct NDDock *dock,int index,int restarted)
 {
     char cmd[1100], path[520];
@@ -130,6 +183,13 @@ static int launch_plugin(struct NDDock *dock,int index,int restarted)
     if (!dock || index<0 || index>=dock->conf.count) return 0;
     it=&dock->conf.items[index];
     if (it->kind!=ND_ITEM_PLUGIN) return 0;
+    prune_retired_plugins(dock);
+    if (plugin_id_retired(dock,it->id)) {
+        dock->watchdog_retry_after[index]=now+ND_WATCHDOG_TICKS_PER_SECOND;
+        if (strcmp(it->value,"STOPPING"))
+            return plugin_launch_feedback(dock,index,"STOPPING",0);
+        return 0;
+    }
     if (restarted) {
         fire_hook(dock,"PLUGIN_STALE",it->id);
         ++dock->watchdog_total_restarts;
@@ -152,6 +212,26 @@ static int launch_plugin(struct NDDock *dock,int index,int restarted)
     if(!launch_command(cmd))return plugin_launch_feedback(dock,index,"FAILED TO START",0);
     return plugin_launch_feedback(dock,index,"STARTING",1);
 }
+int plugin_can_retry(const struct NDItem *item)
+{
+    return item->kind==ND_ITEM_PLUGIN && !item->online && item->command[0]!='@' &&
+        (!strcmp(item->value,"MISSING PLUGIN") || !strcmp(item->value,"FAILED TO START"));
+}
+
+int retry_failed_plugin(struct NDDock *dock,int index)
+{
+    int i;
+    if (!plugin_can_retry(&dock->conf.items[index])) return 0;
+    for (i=0;i<index;++i)
+        if (dock->conf.items[i].kind==ND_ITEM_PLUGIN &&
+            !strcmp(dock->conf.items[i].id,dock->conf.items[index].id)) break;
+    if (!plugin_can_retry(&dock->conf.items[i])) return 0;
+    if (dock->plugin_task[i] &&
+        (dock->plugin_wake_port[i] ? find_wake_port(dock,i,dock->plugin_task[i]) :
+                                    task_exists(dock->plugin_task[i]))) return 0;
+    return launch_plugin(dock,i,0);
+}
+
 /* Run plugin tile INDEX's program as a helper: "<program> ID VERB [path]",
  * then wake the resident so it notices the work at once.  PATH must be
  * quoted with the AmigaDOS path encoder. Legacy drop helpers retain their
@@ -454,6 +534,11 @@ void process_ipc(struct NDDock *dock, int quitting)
             m->caption[ND_TEXT_LEN - 1] = '\0';
             m->value[ND_TEXT_LEN - 1] = '\0';
             item = item_by_id(dock, m->id);
+            if (item && plugin_id_retired(dock,m->id)) item=NULL;
+            /* A configured executable that could not be opened has no live
+             * client. Do not let packets from a previous binding revive it. */
+            if (item && !item->online && !strcmp(item->value,"MISSING PLUGIN"))
+                item=NULL;
             if(!item && m->command==ND_MSG_UPDATE &&
                (!strcmp(m->id,"WHDLOAD") || !strncmp(m->id,"WHDLOAD_",8) || !strcmp(m->id,"MUSICLIB") || !strncmp(m->id,"MUSICLIB_",9) || !strcmp(m->id,"SENSORS") || !strncmp(m->id,"SENSORS_",8)))
                 (void)nd_games_forget_cache(m->id);

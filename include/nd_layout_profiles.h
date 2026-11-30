@@ -16,4 +16,12 @@ int nd_layout_profile_path(char *path,unsigned int path_size,
  * global so switching layouts never forks plugin configuration. */
 int nd_layout_apply(struct NDConfig *target,const struct NDConfig *saved);
 
+/* Copy appearance and safe tiles without global settings or launch arguments.
+ * Returns zero for invalid input. Source and destination must be distinct. */
+int nd_layout_portable(struct NDConfig *target,const struct NDConfig *source);
+
+/* Replace a matching volume or drawer prefix at a component boundary.
+ * Validate all destinations before changing any tile. */
+int nd_layout_remap(struct NDConfig *cfg,const char *from,const char *to);
+
 #endif

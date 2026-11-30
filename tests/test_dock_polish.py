@@ -14,6 +14,7 @@ code=r'''#include <assert.h>
 #include "nd_artwork.h"
 #include "nd_tile_state.h"
 #include "nd_hover_policy.h"
+#include "nd_watchdog.h"
 #define ND_HOVER_ART 1
 #define ND_ID_LEN 20
 #define ND_NO_METER 65535U
@@ -40,9 +41,12 @@ static void Text(struct RastPort*r,STRPTR t,int n){(void)r;memcpy(shown,t,n);sho
 
 '''+r'''
 typedef unsigned long ULONG;
-static int resolve_ok=1,quote_ok=1,launch_ok=1,launches;
+static int resolve_ok=1,quote_ok=1,launch_ok=1,launches,retired;
+static void prune_retired_plugins(struct NDDock*d){(void)d;}
+static int plugin_id_retired(const struct NDDock*d,const char*id)
+{(void)d;return retired&&!strcmp(id,"TEST");}
 static ULONG diagnostic_ticks(void){return 50;}
-static ULONG nd_watchdog_backoff_ticks(unsigned int n){(void)n;return 100;}
+ULONG nd_watchdog_backoff_ticks(unsigned int n){(void)n;return 100;}
 static void fire_hook(struct NDDock*d,const char*a,const char*b){(void)d;(void)a;(void)b;}
 static int resolve_plugin_executable(struct NDDock*d,const char*c,char*p,unsigned int n){(void)d;(void)c;(void)n;strcpy(p,"Plugins/Test");return resolve_ok;}
 static int nd_quote_path(char*out,unsigned int n,const char*p){(void)n;strcpy(out,p);return quote_ok;}
@@ -83,6 +87,8 @@ int main(int argc,char**argv){struct NDDock d;struct Window win;struct RastPort 
  state("WEATHER",1,"SET LOCATION",3);state("HASS",1,"unavailable",3);state("SENSORS",1,"NO SENSORS",3);
  state("CPU",0,"MISSING PLUGIN",4);state("CPU",0,"FAILED TO START",4);state("CPU",0,"NOT RESPONDING",4);state("MUSIC",1,"NO AREXX",4);
  d.conf.items[0].kind=ND_ITEM_PLUGIN;strcpy(d.conf.items[0].command,"Plugins/Test");strcpy(d.conf.items[0].id,"TEST");
+ retired=1;assert(!launch_plugin(&d,0,0)&&!strcmp(d.conf.items[0].value,"STOPPING")&&!launches);
+ retired=0;
  resolve_ok=0;assert(!launch_plugin(&d,0,0)&&!strcmp(d.conf.items[0].value,"MISSING PLUGIN")&&!launches);
  resolve_ok=1;quote_ok=0;assert(!launch_plugin(&d,0,0)&&!strcmp(d.conf.items[0].value,"FAILED TO START")&&!launches);
  quote_ok=1;launch_ok=0;assert(!launch_plugin(&d,0,0)&&!strcmp(d.conf.items[0].value,"FAILED TO START")&&launches==1);

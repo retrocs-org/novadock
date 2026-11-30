@@ -192,5 +192,9 @@ static const struct { long id; const char *text; } nd_strings[] = {
     {225, "Could not start %s: worker did not reply."},
     {226, "%s: %u%% used%s"},
     {227, "Reload artwork"},
+    {228, "Starting plugin"},
+    {229, "Plugin could not be started"},
+    {230, "Save profile as..."},
+    {231, "Retry plugin"},
 };
 #endif

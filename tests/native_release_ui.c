@@ -18,8 +18,25 @@ static int report(void){struct Window *w;struct Gadget *g;int i;static const cha
  if(!qa_key(0x44,0)||!qa_window("NovaDock Support Report - details"))return check(0,"Enter accepts a field without saving report");check(1,"physical typing, Tab, Shift-Tab and Enter");g=qa_gadget(w,3);GT_SetGadgetAttrs(g,w,NULL,GTST_String,(ULONG)"Long title: hover over the dock, add a plugin, then reopen Preferences",TAG_DONE);Delay(8);
  for(i=0;i<3;++i){w=qa_window("NovaDock Support Report");if(!w||!qa_post(w,IDCMP_GADGETUP,0,101))return check(0,"advance report page");w=qa_wait_window(next[i]);if(!w||!qa_bounds(w))return check(0,next[i]);}
  if(!screenshot(w->WScreen,"QATests:report.ppm"))return 0;return check(escape("NovaDock Support Report"),"physical Escape cancels report without saving");}
+static int verify_rexx_stem(void)
+{
+    FILE *script=fopen("QATests:qa-list-stem.rexx","w");
+    if (!script) return 0;
+    fputs("/* Disposable ARexx regression */\n"
+          "options results\n"
+          "address NOVADOCK 'LIST STEM ITEMS.'\n"
+          "if rc ~= 0 then exit 10\n"
+          "if datatype(ITEMS.COUNT,'N') = 0 then exit 10\n"
+          "if ITEMS.COUNT ~= 2 then exit 10\n"
+          "if ITEMS.1.KIND ~= 'DRAWER' | ITEMS.1.ID ~= '' then exit 10\n"
+          "if ITEMS.2.ID ~= 'CPU' then exit 10\n"
+          "exit 0\n",script);
+    if (fclose(script)) return 0;
+    return SystemTags("SYS:Rexxc/RX QATests:qa-list-stem.rexx",TAG_DONE)==0;
+}
 int main(int argc,char **argv){struct Screen *s=NULL;struct TextAttr font_attr={"topaz.font",9,0,0},*original_attr=NULL;struct TextFont *font=NULL,*original_font=NULL;FILE *f;int planar=argc>1&&!strcmp(argv[1],"PLANAR"),large=argc>1&&!strcmp(argv[1],"LARGE"),result=10;unsigned int i;LONG control_result;struct NDDiagnosticsSnapshot d;if(!qa_init())return 20;printf("UI_BUILD %s variant=%s\n",ND_BUILD_ID,argc>1?argv[1]:"RTG");if(!check(mode(large?800:640,planar?256:large?600:480,planar),"requested native display mode"))goto done;s=LockPubScreen("Workbench");if(!s)goto done;NDGlassCyberGfxBase=OpenLibrary("cybergraphics.library",40);printf("UI_SCREEN %dx%d depth=%lu\n",s->Width,s->Height,GetBitMapAttr(s->RastPort.BitMap,BMA_DEPTH));if(!check(s->Width==(large?800:640)&&s->Height==(planar?256:large?600:480)&&(planar?GetBitMapAttr(s->RastPort.BitMap,BMA_DEPTH)<=8:GetBitMapAttr(s->RastPort.BitMap,BMA_DEPTH)>=16),"actual screen dimensions and depth"))goto done;
  if(large){font=OpenFont(&font_attr);if(!font)goto done;original_attr=s->Font;original_font=s->RastPort.Font;s->Font=&font_attr;SetFont(&s->RastPort,font);printf("UI_LARGE_FONT %dx%d\n",font->tf_XSize,font->tf_YSize);}
  SystemTags("MakeDir RAM:UIEnv RAM:UIEnv/NovaDock RAM:UIArc",TAG_DONE);SystemTags("Assign ENV: RAM:UIEnv",TAG_DONE);SystemTags("Assign ENVARC: RAM:UIArc",TAG_DONE);SystemTags("Assign NovaDock: QATests:Dock",TAG_DONE);f=fopen("ENV:NovaDock/novadock.cfg","w");if(!f)goto done;fputs("SIDE=BOTTOM\nDRAG_BAR=YES\nAUTO_HIDE=NO\nREMOVABLE_MEDIA=NO\nRUNNING_APPS=NO\nRUNNING_SECTION=NO\nDRAWER=A very long drawer title 123456|SYS:|SYS:Disk|ON|AUTO\nPLUGIN=CPU|Plugins/Activity|CPU|METER|ON\n",f);fclose(f);if(!qa_start("QATests:Dock/NovaDock"))goto done;for(i=0;i<120;++i){control_result=nd_control_diagnostics(&d);if(control_result==ND_CONTROL_OK&&d.online_count==1)break;if(!(i%10))printf("UI_WAIT i=%u rc=%ld online=%u\n",i,control_result,d.online_count);Delay(10);}printf("UI_DOCK waited=%u tiles=%lu online=%u count=%u\n",i,d.tile_count,d.online_count,d.plugin_count);if(i==120)goto done;
+ if(!check(verify_rexx_stem(),"LIST STEM populates ARexx variables"))goto done;
  if(!page("","NovaDock Preferences - General",0)||!page("PAGE=APPEARANCE","NovaDock Preferences - Appearance",1)||!page("PAGE=ITEMS","NovaDock Preferences - Organize",0)||!page("PAGE=PLUGINS","NovaDock Preferences - Plugins",0)||!page("PAGE=SUPPORT","NovaDock Preferences - Support",0)||!page("PAGE=UPDATE","NovaDock Preferences - Update",0)||!page("PAGE=ABOUT","NovaDock Preferences - About",2)||!report())goto done;result=0;
  done:if(s)screenshot(s,"QATests:final.ppm");qa_stop();if(original_attr&&s){s->Font=original_attr;SetFont(&s->RastPort,original_font);}if(font)CloseFont(font);if(NDGlassCyberGfxBase)CloseLibrary(NDGlassCyberGfxBase);if(s)UnlockPubScreen(NULL,s);qa_finish();printf("%s UI MATRIX\n",result?"FAIL":"PASS");return result;}

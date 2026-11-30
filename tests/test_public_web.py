@@ -37,7 +37,7 @@ class Links(HTMLParser):
                 self.targets.append(attr[key])
 
 pages = ['index.php', 'features.php', 'marketplace.php', 'plugin-sdk.php', 'theme-development.php', 'support.php',
-         'get.php', 'developers.php']
+         'get.php', 'developers.php', 'start.php']
 official_links = {
     'https://novadock.retrocs.org',
     'https://github.com/retrocs-org/novadock',
@@ -310,6 +310,17 @@ print('Dedicated development guides and Support navigation passed.')
 
 subprocess.run([php, str(root/"tests/test_web_releases.php")], check=True)
 
+start = subprocess.check_output([php, str(web/'start.php')]).decode('ascii')
+support = subprocess.check_output([php, str(web/'support.php')]).decode('ascii')
+for section in ('install', 'upgrade', 'troubleshoot'):
+    assert f'id="{section}"' in start and f'href="#{section}"' in start
+assert 'href="start.php"' in rendered_download and 'href="start.php"' in support
+assert 'Showing saved release information.' in rendered_download
+assert 'id="upgrade-from-06"' in rendered_download
+assert 'Upgrade from 0.6' in rendered_download
+assert 'saved settings, Notes, and imported plugins and themes' in rendered_download
+assert 'If the upgrade stops partway' in rendered_download
+assert 'Setup and requirements.' in marketplace
 assert 'VERSION 0.1' not in rendered_download
 assert 'class="nav-cta"' in rendered_download and 'Main navigation' in rendered_download
 assert '<table class="gallery"' in (web/'features.php').read_text()
