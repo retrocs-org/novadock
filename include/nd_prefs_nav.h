@@ -15,4 +15,6 @@
 #define ND_PREF_NAV_PLUGIN_MANAGER 109
 #define ND_PREF_NAV_UPDATES        110
 
+#define ND_PREF_NAV_DEPENDENCIES   111
+
 #endif

@@ -18,6 +18,7 @@
 #include <string.h>
 #include "nd_archive.h"
 #include "nd_archive_dialog.h"
+#include "nd_open_tools.h"
 struct IntuitionBase *IntuitionBase=NULL;
 struct Library *GadToolsBase=NULL,*AslBase=NULL;
 /* Last-used dialog values are runtime state, separate from dock options. */
@@ -46,6 +47,21 @@ static void notice(struct Window *w,const char *text)
     memset(&e,0,sizeof(e));e.es_StructSize=sizeof(e);
     e.es_Title=(STRPTR)"Archiver";e.es_TextFormat=(STRPTR)text;e.es_GadgetFormat=(STRPTR)"OK";
     EasyRequestArgs(w,&e,NULL,NULL);
+}
+int nd_archive_offer_tools(const char *message)
+{
+    struct EasyStruct e;
+    ULONG args[1];
+    IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);
+    if(!IntuitionBase)return 0;
+    memset(&e,0,sizeof(e));e.es_StructSize=sizeof(e);
+    e.es_Title=(STRPTR)"NovaDock Archiver";e.es_TextFormat=(STRPTR)"%s";
+    e.es_GadgetFormat=(STRPTR)"Open Tools Preferences|Close";
+    args[0]=(ULONG)message;
+    if(EasyRequestArgs(NULL,&e,NULL,args) && !nd_open_tools_preferences())
+        notice(NULL,"Could not open NovaDock Tools Preferences.");
+    CloseLibrary((struct Library *)IntuitionBase);IntuitionBase=NULL;
+    return 1;
 }
 static const char *field(struct Gadget *g)
 {return ((struct StringInfo *)g->SpecialInfo)->Buffer;}

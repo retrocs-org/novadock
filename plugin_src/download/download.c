@@ -11,10 +11,12 @@
 #include <string.h>
 #include "nd_plugin_versions.h"
 #include "nd_client.h"
-#include "nd_option_runtime.h"
+#include "nd_download_drawer.h"
 #include "nd_panel.h"
 #include "nd_interaction.h"
 #include "nd_download.h"
+#include "nd_downloader_native.h"
+#include "nd_open_tools.h"
 #define FETCH_GUARD "NovaDock.Download.Fetch"
 #define FETCH_PREFIX "T:NovaDockDownload-"
 #define FETCH_DIR_VALID(path) nd_download_staging_dir(path)
@@ -25,30 +27,38 @@
 const char nd_version[]=ND_PLUGIN_VER_STRING(DOWNLOAD,"Download");
 long __stack=32768;
 struct Item {char url[ND_DOWNLOAD_PATH],target[ND_DOWNLOAD_PATH];};
-struct Job {struct MsgPort *port;char name[80],directory[160],command[1800];ULONG started;int transferred;};
+struct Job {struct MsgPort *port;char name[80],directory[160],command[1800],tool[56];ULONG started;int transferred,engine;};
 static struct Item queue[ND_DOWNLOAD_MAX];static int count;
-static struct Job job;static char status[128]="Ready",tool[96],drawer[96];
+static struct Job job;static char status[128]="Ready";
 static int exists(const char *path){BPTR lock=Lock((STRPTR)path,ACCESS_READ);if(!lock)return 0;UnLock(lock);return 1;}
-static void read_settings(const char *id)
-{struct NDOptionString fields[2];fields[0].key="PROGRAM";fields[0].fallback="C:curl";fields[0].out=tool;fields[0].limit=sizeof(tool);fields[1].key="DRAWER";fields[1].fallback="RAM:";fields[1].out=drawer;fields[1].limit=sizeof(drawer);nd_plugin_option_strings(id,fields,2);}
 static void close_job(void)
 {if(job.port)fetch_close_port(job.port);if(!job.transferred && job.directory[0])fetch_clean(job.directory);memset(&job,0,sizeof(job));}
 static int start_job(const char *program)
 {
- BPTR lock,input,output;char executable[180],parent[160],part[180],quoted_tool[370],quoted_url[340],quoted_part[370],self[500],command[600];LONG rc;int serial;
+ BPTR lock,input,output;char executable[180],parent[160],part[180],quoted_tool[370],quoted_url[340],quoted_part[370],self[500],command[600];LONG rc;int serial,engine;
  if(!count || job.port)return 0;
  Forbid();rc=FindPort(FETCH_GUARD)!=NULL;Permit();if(rc){strcpy(status,"Waiting for another download");return 0;}
  if(exists(queue[0].target)){strcpy(status,"Destination already exists");return -1;}
- lock=Lock(tool,ACCESS_READ);if(!lock){strcpy(status,"curl not found; check Edit settings");return -1;}
- rc=NameFromLock(lock,executable,sizeof(executable));UnLock(lock);if(!rc)return -1;
+ if(!nd_downloader_resolve(executable,sizeof(executable),&engine)){
+  if(GetVar(ND_DEPENDENCY_PROGRAM_VAR,executable,sizeof(executable),GVF_GLOBAL_ONLY)>0)
+   sprintf(status,"Cannot open downloader %.85s. See Tools.",executable);
+  else strcpy(status,"Downloader missing. Choose Tools Preferences.");
+  return -1;
+ }
  strcpy(parent,queue[0].target);*FilePart(parent)=0;
  if(!parent[0] || strlen(parent)>100){strcpy(status,"Use a full destination path");return -1;}
- memset(&job,0,sizeof(job));job.started=weather_ticks();
+ memset(&job,0,sizeof(job));job.started=weather_ticks();job.engine=engine;
+ sprintf(job.tool,"%.55s",FilePart(executable));
  for(serial=0;serial<20;++serial){strcpy(job.directory,parent);sprintf(part,"NovaDockDownload-%08lx-%08lx-%d",(ULONG)FindTask(NULL),job.started,serial);if(!AddPart(job.directory,part,sizeof(job.directory)))return -1;lock=CreateDir(job.directory);if(lock){UnLock(lock);break;}}
  if(serial==20){job.directory[0]=0;strcpy(status,"Cannot create staging drawer");return -1;}
  sprintf(part,"%s/response",job.directory);
  if(!nd_quote_path(quoted_tool,sizeof(quoted_tool),executable)||!nd_quote_path(quoted_url,sizeof(quoted_url),queue[0].url)||!nd_quote_path(quoted_part,sizeof(quoted_part),part))goto failed;
- sprintf(job.command,"%s --disable --fail --location --proto =http,https --proto-redir =http,https --connect-timeout 30 --max-time 600 --progress-bar --output %s -- %s",quoted_tool,quoted_part,quoted_url);
+ if(engine==ND_DOWN_WGET)
+  sprintf(job.command,"%s --timeout=30 --tries=1 --max-redirect=5 --output-document %s -- %s",quoted_tool,quoted_part,quoted_url);
+ else if(engine==ND_DOWN_BEBBOGET)
+  sprintf(job.command,"%s -S -p -T 120 --redir 5 -o %s %s",quoted_tool,quoted_part,quoted_url);
+ else
+  sprintf(job.command,"%s --disable --fail --location --proto =http,https --proto-redir =http,https --connect-timeout 30 --max-time 600 --progress-bar --output %s -- %s",quoted_tool,quoted_part,quoted_url);
  job.port=CreateMsgPort();if(!job.port)goto failed;
  sprintf(job.name,"NovaDock.Download.%08lx.%08lx",(ULONG)FindTask(NULL),job.started);job.port->mp_Node.ln_Name=job.name;Forbid();AddPort(job.port);Permit();
  if(!nd_quote_path(self,sizeof(self),program))goto failed;sprintf(command,"%s WORK %s",self,job.name);
@@ -69,7 +79,8 @@ static unsigned int job_events(struct NDClient *client)
   if(m->kind==1){if(job.transferred)m->kind=-1;else{strcpy(m->command,job.command);strcpy(m->directory,job.directory);job.transferred=1;}ReplyMsg((struct Message *)m);}
   else if(m->kind==2){
    sprintf(part,"%s/response",m->directory);
-   if(m->result) sprintf(status,"Download failed (curl %ld)",m->result);
+   if(m->result) sprintf(status,"Downloader %s failed (code %ld). Check Tools.",job.tool,m->result);
+   else if(job.engine==ND_DOWN_BEBBOGET && !nd_bebboget_body(m->directory))strcpy(status,"Download failed: invalid HTTP body");
    else if(exists(queue[0].target))strcpy(status,"Not saved: destination already exists");
    else if(Rename(part,queue[0].target))sprintf(status,"Saved: %.100s",queue[0].target);
    else strcpy(status,"Could not save completed download");
@@ -92,27 +103,26 @@ static unsigned int progress(char *bytes)
 }
 static struct NDPanel *open_panel(void)
 {
- struct NDPanelField fields[4];static const char *buttons[]={"Queue URL","Clear waiting","Close"};char target[160];
- strcpy(target,drawer);if(!AddPart(target,"download",sizeof(target)))strcpy(target,"RAM:download");
+ struct NDPanelField fields[4];static const char *buttons[]={"Queue URL","Clear waiting","Tools Prefs","Close"};char target[160];
+ nd_download_drawer(target);if(!AddPart(target,"download",sizeof(target)))strcpy(target,"RAM:download");
  fields[0].label="URL";fields[0].value="";fields[0].limit=160;
  fields[1].label="Save as";fields[1].value=target;fields[1].limit=160;
  fields[2].label="Status";fields[2].value=status;fields[2].limit=0;
  fields[3].label="Active";fields[3].value=count ? queue[0].target:"None";fields[3].limit=0;
- return nd_panel_open("NovaDock Download",fields,4,buttons,3);
+ return nd_panel_open("NovaDock Download",fields,4,buttons,4);
 }
 int main(int argc,char **argv)
 {
- struct NDClient client;struct NDPanel *panel=NULL;unsigned int event,elapsed=0,meter;int reread=1,action,rc;char bytes[48],value[32],badge[12];const char *url,*target;
+ struct NDClient client;struct NDPanel *panel=NULL;unsigned int event,elapsed=0,meter;int action,rc;char bytes[48],value[32],badge[12];const char *url,*target;
  if(argc==3&&!strcmp(argv[1],"WORK"))return fetch_worker(argv[2]);
  if(argc<2)return 20;((struct Process *)FindTask(NULL))->pr_WindowPtr=(APTR)-1;
  if(!nd_client_init(&client,argv[1]))return 20;
  for(;;){
-  if(reread){read_settings(argv[1]);reread=0;}
   event=job_events(&client);if(count&&!job.port){rc=start_job(argv[0]);if(rc<0)pop_queue();}
   meter=progress(bytes);sprintf(value,"%.31s",job.port ? bytes:status);sprintf(badge,"%d",count);
   event|=nd_client_set_badge(&client,count ? badge:"");
   event|=nd_client_update_art_meter_quiet(&client,"DOWNLOAD",value,"download",job.port ? 1U:strstr(status,"failed") || strstr(status,"timed out") ? 2U:0U,meter,elapsed,500U);
-  if(event&ND_EVENT_QUIT)break;if(event&ND_EVENT_SETTINGS)reread=1;
+  if(event&ND_EVENT_QUIT)break;
   if(event&ND_EVENT_CLICK){if(panel)nd_panel_raise(panel);else panel=open_panel();}
   if(panel){nd_panel_set(panel,2,status);nd_panel_set(panel,3,count ? queue[0].target:"None");}
   action=nd_panel_event(panel);
@@ -124,7 +134,8 @@ int main(int argc,char **argv)
    else if(exists(target))nd_panel_title(panel,"Destination already exists; choose another filename");
    else{strcpy(queue[count].url,url);strcpy(queue[count].target,target);++count;nd_panel_set(panel,0,"");nd_panel_title(panel,"NovaDock Download - URL queued");}
   }else if(action==101){count=job.port ? 1:0;nd_panel_title(panel,"NovaDock Download - waiting queue cleared");}
-  else if(action==-1 || action==102){nd_panel_close(panel);panel=NULL;}
+  else if(action==102){if(!nd_open_tools_preferences())nd_panel_title(panel,"Could not open NovaDock Tools Preferences");}
+  else if(action==-1 || action==103){nd_panel_close(panel);panel=NULL;}
   elapsed=nd_client_wait_signals(&client,job.port ? 50U:500U,nd_panel_signals(panel));
  }
  nd_panel_close(panel);close_job();nd_client_close(&client);return 0;

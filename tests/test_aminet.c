@@ -50,6 +50,18 @@ int main(void)
     assert(strstr(r.rows[0].title,"A & B <test> ? 0"));
     rewind(f);assert(nd_aminet_search(f,48,&r));assert(r.count==2 && r.seen==50);
     assert(!strcmp(r.rows[0].path,"util/misc/package48.lha"));fclose(f);
+    f=contents("<tr><td colspan=7><font><b>2026-12-05 </b></font></td></tr>"
+               "<tr class=\"pkg_row\"><td class=\"name_col\"><a href=\"/util/wb/z.lha\">z</a></td><td class=\"size_col\"><font>900K</font></td></tr>"
+               "<tr class=\"pkg_row\"><td class=\"name_col\"><a href=\"/util/misc/a.lha\">a</a></td><td class=\"size_col\">1.2M</td><td><font>2025-01-03</font></td></tr>");
+    assert(nd_aminet_search(f,0,&r) && r.count==2);fclose(f);
+    assert(!strcmp(r.rows[0].size,"900K") && !strcmp(r.rows[0].date,"2026-12-05"));
+    assert(!strcmp(r.rows[1].size,"1.2M") && !strcmp(r.rows[1].date,"2025-01-03"));
+    nd_aminet_sort(&r,ND_AMINET_SORT_SIZE,1);
+    assert(!strcmp(r.rows[0].path,"util/misc/a.lha"));
+    nd_aminet_sort(&r,ND_AMINET_SORT_DATE,1);
+    assert(!strcmp(r.rows[0].path,"util/wb/z.lha"));
+    nd_aminet_sort(&r,ND_AMINET_SORT_NAME,0);
+    assert(!strcmp(r.rows[0].path,"util/misc/a.lha"));
     f=contents("Found 0 matching packages<br>");assert(nd_aminet_search(f,0,&r));assert(!r.count);fclose(f);
     f=contents("<html>Server failure</html>");assert(!nd_aminet_search(f,0,&r));fclose(f);
     f=contents("<tr class=\"pkg_row\"><td class=\"name_col\"><a href=\"/util/misc/x.lha\">x");assert(!nd_aminet_search(f,0,&r));fclose(f);

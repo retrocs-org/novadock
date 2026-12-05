@@ -7,6 +7,7 @@
  * menus. Import installs a third-party .ndplugin package; Remove uninstalls
  * a third-party plugin that has no tiles in the dock. */
 #define M_UPDATES 950
+#define M_DEPENDENCIES 951
 #define IntuitionBase NDManagerIntuitionBase
 #define GadToolsBase NDManagerGadToolsBase
 #define AslBase NDManagerAslBase
@@ -663,8 +664,8 @@ static int open_manager(struct ManagerPage *p)
         font_x=p->screen->RastPort.Font->tf_XSize;
         font_y=p->screen->RastPort.Font->tf_YSize;
     }
-    nd_prefs_layout_init(&p->layout,font_x,font_y,p->screen->Width,
-        p->screen->Height,p->screen->BarHeight,620,240);
+    nd_prefs_main_layout_init(&p->layout,font_x,font_y,p->screen->Width,
+        p->screen->Height,p->screen->BarHeight,240);
     if (!nd_prefs_layout_fits(&p->layout,10,12)) return 0;
     width=p->layout.window_width;height=p->layout.window_height;
     left=nd_prefs_layout_left(&p->layout);top=nd_prefs_layout_top(&p->layout);
@@ -676,8 +677,9 @@ static int open_manager(struct ManagerPage *p)
         !m_button(p,10,69,118,M_ORGANIZE,"Organize") ||
         !m_button(p,10,93,118,M_MANAGER,"> Plugins") ||
         !m_button(p,10,117,118,M_DIAGNOSTICS,"Support") ||
-        !m_button(p,10,141,118,M_UPDATES,"Update") ||
-        !m_button(p,10,165,118,M_ABOUT,"About")) return 0;
+        !m_button(p,10,141,118,M_DEPENDENCIES,"Tools") ||
+        !m_button(p,10,165,118,M_UPDATES,"Update") ||
+        !m_button(p,10,188,118,M_ABOUT,"About")) return 0;
     m_field(p,&ng,150,21,455,60,M_LIST,NULL);
     p->list=p->last=CreateGadget(LISTVIEW_KIND,p->last,&ng,
         GTLV_Labels,(ULONG)&p->rows,
@@ -791,6 +793,7 @@ int nd_pluginmanager_prefs_run(int argc,char **argv,char *plugin,int plugin_size
                 else if (id==M_ORGANIZE) {p->done=1;p->result=ND_PREF_NAV_ORGANIZE;}
                 else if (id==M_DIAGNOSTICS) {p->done=1;p->result=ND_PREF_NAV_DIAGNOSTICS;}
                 else if (id==M_UPDATES) {p->done=1;p->result=ND_PREF_NAV_UPDATES;}
+                else if (id==M_DEPENDENCIES) {p->done=1;p->result=ND_PREF_NAV_DEPENDENCIES;}
                 else if (id==M_ABOUT) {p->done=1;p->result=ND_PREF_NAV_ABOUT;}
             }
         }

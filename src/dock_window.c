@@ -45,7 +45,7 @@ static int calculate_size(struct NDDock *dock)
             }
         }
     }
-    dock->canvas_view=dock->hover_headroom && dock->conf.always_on_top && LayersBase;
+    dock->canvas_view=dock->hover_headroom && LayersBase;
     dock->viewport_pending=0;
     dock->viewport.left=dock->hover_pad_x;dock->viewport.top=dock->hover_pad_y;
     dock->viewport.width=dock->width-(vertical(dock) ? dock->hover_headroom:2*dock->hover_axis_padding);
@@ -150,7 +150,7 @@ int sync_dock_viewport(struct NDDock *dock)
        dock->deferred_buttons.count ||
        (InputBase && (PeekQualifier()&IEQUALIFIER_LEFTBUTTON)))return 1;
     view=dock->hover_shelf_rect;right=view.left+view.width;bottom=view.top+view.height;
-    for(i=0;i<dock->conf.count;++i)if(item_visible(dock,i)){
+    for(i=0;(dock->hover>=0 || dock->hover_animating) && i<dock->conf.count;++i)if(item_visible(dock,i)){
         struct NDRect *b=&dock->hover_rects[i];int extra=dock->hover_layout[i].kind==ND_HOVER_ART ? dock->window->RPort->TxHeight+5:0;
         if(b->left<view.left)view.left=b->left;if(b->top<view.top)view.top=b->top;
         if(b->left+b->width>right)right=b->left+b->width;
@@ -159,7 +159,9 @@ int sync_dock_viewport(struct NDDock *dock)
     if(view.left<0)view.left=0;if(view.top<0)view.top=0;
     if(right>dock->width)right=dock->width;if(bottom>dock->height)bottom=dock->height;
     view.width=right-view.left;view.height=bottom-view.top;
-    capture_view_underlay(dock,&view);
+    /* Backdrop docks remain below normal windows. Their snapshot is refreshed
+     * by desktop housekeeping; copying the foreground here would cache it. */
+    if(dock->conf.always_on_top && dock->desktop_refresh_pending!=2)capture_view_underlay(dock,&view);
     dock->viewport=view;dock_window_box(dock,0,&box);
     if(dock->window->LeftEdge==box.left && dock->window->TopEdge==box.top &&
        dock->window->Width==box.width && dock->window->Height==box.height){apply_dock_viewport(dock);return 1;}
@@ -394,6 +396,20 @@ static int desktop_input_busy(struct NDDock *dock)
     UnlockIBase(key);
     return busy;
 }
+static int pointer_over_dock_surface(const struct NDDock *dock)
+{
+    const struct Window *window=dock->window;
+    struct NDRect box;
+    box.left=window->LeftEdge;box.top=window->TopEdge;
+    box.width=window->Width;box.height=window->Height;
+    if(!dock->hidden && dock->hover_headroom && dock->hover_plan_ready &&
+       dock->hover<0 && !dock->hover_animating){
+        box=dock->hover_shelf_rect;
+        box.left+=dock->full_box.left;box.top+=dock->full_box.top;
+    }
+    return dock->screen->MouseX>=box.left && dock->screen->MouseX<box.left+box.width &&
+           dock->screen->MouseY>=box.top && dock->screen->MouseY<box.top+box.height;
+}
 void desktop_startup_tick(struct NDDock *dock,int milliseconds)
 {
     int ready,elapsed,runtime;
@@ -412,21 +428,13 @@ void desktop_startup_tick(struct NDDock *dock,int milliseconds)
        dock->about || dock->feedback || dock->icons_pending ||
        (runtime && dock->keyboard) || desktop_input_busy(dock) ||
        (!runtime && (dock->tooltip || IntuitionBase->ActiveWindow==dock->window)) ||
-       /* Recapturing closes the dock window for several frames.  With the
-        * pointer over it, a click in that gap would reach the Workbench icon
-        * or window underneath, so a changed scene waits until it leaves. */
-       (dock->screen->MouseX>=dock->window->LeftEdge &&
-        dock->screen->MouseX<dock->window->LeftEdge+dock->window->Width &&
-        dock->screen->MouseY>=dock->window->TopEdge &&
-        dock->screen->MouseY<dock->window->TopEdge+dock->window->Height) ||
+       /* Idle hover padding is desktop, not a clickable dock surface. */
+       pointer_over_dock_surface(dock) ||
        (dock->desktop_refresh_pending!=2 && !dock->desktop_scene_valid && !desktop_region_clear(dock))){
         dock->desktop_ready_ms=0;return;
     }
     dock->desktop_ready_ms+=elapsed;
     if(dock->desktop_ready_ms<(dock->desktop_refresh_pending==2 ? 200:3000))return;
-    /* A changed scene refreshes as soon as the pointer leaves the dock
-     * window (a tooltip no longer blocks a runtime refresh), never while the
-     * pointer is over it.  Modal/drag/keyboard guards above still apply. */
     /* Retry a transient allocation/hide failure at a low rate. */
     dock->desktop_ready_ms=0;
     if(refresh_dock_desktop(dock)){dock->desktop_refresh_pending=0;dock->desktop_scene_dirty=0;}
@@ -436,12 +444,21 @@ void desktop_startup_tick(struct NDDock *dock,int milliseconds)
 static void resize_live_window(struct NDDock *dock,int dragging)
 {
     struct NDLayout layout;
-    const struct NDRect *target;struct NDRect target_box;
+    const struct NDRect *target;struct NDRect target_box,old_box=dock->full_box;
     if (!calculate_size(dock)) return; /* preflight already fitted this config */
     layout.width=dock->width;layout.height=dock->height;
     layout.tile_width=dock->tile_width;layout.tile_height=dock->tile_height;
     layout.gap=dock->gap;
     if(!position_dock(dock,&layout))return;
+    /* Desktop captures use screen coordinates even when their dimensions
+     * stay the same. A recentered dock must not reuse its old underlay. */
+    if(dock->hover_desktop &&
+       (old_box.left!=dock->full_box.left || old_box.top!=dock->full_box.top)){
+        release_desktop_snapshot(dock);
+        dock->hover_prev_valid=0;
+        dock->desktop_refresh_pending=2;
+        dock->desktop_ready_ms=dock->desktop_probe_ms=0;
+    }
     dock->hover=-1;dock->hover_ticks=0;dock->tip_item=-1;
     dock->music_press_action=dock->music_hover_action=0;
     dock->press_item=-1;dock->drag_to=-1;dock->is_drag=0;
@@ -548,33 +565,34 @@ int hovered_tile(struct NDDock *dock, int mx, int my)
  * Reflow is never allowed to change the target of a stationary pointer. */
 int pointer_hover_target(struct NDDock *dock,int mx,int my)
 {
-    int i,best=-1,distance=32767,margin=dock->gap/2+3;
+    int outside,i,best=-1,distance=32767,margin=dock->gap/2+3;
     int ax=mx+dock_left(dock),ay=my+dock_top(dock);
     if(hovered_grip(dock,mx,my))return -1;
     if(!dock->hover_headroom || !dock->hover_plan_ready || dock->is_drag)
         return hovered_tile(dock,mx,my);
-    if(mx<dock_view_x(dock) || my<dock_view_y(dock) ||
-       mx>=dock_view_x(dock)+dock->window->Width || my>=dock_view_y(dock)+dock->window->Height){
-        dock->hover_pick_valid=0;return -1;
-    }
+    outside=mx<dock_view_x(dock) || my<dock_view_y(dock) ||
+            mx>=dock_view_x(dock)+dock->window->Width ||
+            my>=dock_view_y(dock)+dock->window->Height;
+    if(outside && dock->hover<0){dock->hover_pick_valid=0;return -1;}
     if(dock->hover>=0 && dock->hover_pick_valid && dock->hover==dock->hover_pick_index &&
        ax==dock->hover_pick_x && ay==dock->hover_pick_y)return dock->hover;
     if(margin>8)margin=8;
     for(i=0;i<dock->conf.count;++i){
         const struct NDRect *b=&dock->hover_rects[i];int dx=0,dy=0,extra=0;
-        if(!item_visible(dock,i) || dock->conf.items[i].kind==ND_ITEM_SPACER)continue;
+        if((outside && i!=dock->hover) || !item_visible(dock,i) ||
+           dock->conf.items[i].kind==ND_ITEM_SPACER)continue;
         if(dock->hover_layout[i].kind==ND_HOVER_ART && dock->conf.item_size!=ND_ITEM_SIZE_TINY)
             extra=24;
         if(mx<b->left)dx=b->left-mx;else if(mx>=b->left+b->width)dx=mx-(b->left+b->width-1);
         if(my<b->top)dy=b->top-my;else if(my>=b->top+b->height+extra)dy=my-(b->top+b->height+extra-1);
-        if(i==dock->hover && dx<=3 && dy<=3){best=i;break;}
-        if(dx<=margin && dy<=margin && dx+dy<distance){distance=dx+dy;best=i;}
+        if(i==dock->hover && dx<=5 && dy<=5){best=i;break;}
+        if(!outside && dx<=margin && dy<=margin && dx+dy<distance){distance=dx+dy;best=i;}
     }
     /* Artwork can be much narrower than its tile (and MUSIC can span two
      * cells). A fixed pixel margin leaves a dead strip between those icons.
      * Join adjacent artwork centres inside their shared row envelope, so the
      * wave continues following the pointer throughout that space. */
-    if(best<0){
+    if(best<0 && !outside){
         int j,v=vertical(dock);
         for(i=0;i<dock->conf.count-1;++i){
             const struct NDRect *a,*b;
@@ -603,7 +621,14 @@ int pointer_hover_target(struct NDDock *dock,int mx,int my)
             best=candidate;break;
         }
     }
-    if(dock->hover<0 && best<0)best=hovered_tile(dock,mx,my);
+    if(best<0 && !outside){
+        const struct NDRect *shelf=&dock->hover_shelf_rect;
+        if(mx>=shelf->left && mx<shelf->left+shelf->width &&
+           my>=shelf->top && my<shelf->top+shelf->height){
+            i=hovered_tile(dock,mx,my);
+            if(i>=0 && dock->conf.items[i].kind!=ND_ITEM_SPACER)best=i;
+        }
+    }
     dock->hover_pick_valid=1;dock->hover_pick_x=ax;dock->hover_pick_y=ay;dock->hover_pick_index=best;
     return best;
 }
@@ -633,19 +658,29 @@ int hovered_scroll(struct NDDock *dock,int mx,int my)
         my<y+dock->tile_height) return 1;
     return 0;
 }
-void scroll_view(struct NDDock *dock,int direction)
+static void set_view_start(struct NDDock *dock,int start)
 {
-    int maximum,step;
-    if (!dock->overflow || !direction) return;
-    maximum=dock->conf.count-dock->visible_count;
-    step=dock->visible_count>1 ? dock->visible_count-1 : 1;
-    dock->view_start+=direction*step;
-    if (dock->view_start<0) dock->view_start=0;
-    if (dock->view_start>maximum) dock->view_start=maximum;
+    int maximum=dock->conf.count-dock->visible_count;
+    if(start<0)start=0;
+    if(start>maximum)start=maximum;
+    if(start==dock->view_start)return;
+    dock->view_start=start;dock->hover_pick_valid=0;
     dock->hover=-1;dock->hover_ticks=0;
     refresh_drop_zones(dock);
     /* Off-page meters and indicators are refreshed as they enter view. */
     refresh_volume_meters(dock);
     refresh_running_items(dock);
     draw_all(dock);
+}
+
+void scroll_view(struct NDDock *dock,int direction)
+{
+    int step=dock->visible_count>1 ? dock->visible_count-1 : 1;
+    if(dock->overflow && direction)set_view_start(dock,dock->view_start+direction*step);
+}
+
+void reveal_dock_item(struct NDDock *dock,int index)
+{
+    if(!dock->overflow || item_visible(dock,index))return;
+    set_view_start(dock,index<dock->view_start ? index:index-dock->visible_count+1);
 }

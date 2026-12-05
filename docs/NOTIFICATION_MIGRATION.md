@@ -27,9 +27,10 @@ AmiNotis and its SDK are developed separately. AMINOTIS reads the shared
 AmiNotis inbox; it does not start the service. Existing internal session notice
 collection remains available to code using the current API; no new external
 service is started by this build. General Preferences offers **Send alerts
-to AmiNotis**, off by default. It forwards only new notices while the service
-is available; local session collection continues independently. The saved
-choice survives service absence. Delivery uses asynchronous version-2 SDK
+to AmiNotis**. A fresh installation enables it when Installer detects the
+running AmiNotis service. It forwards only new notices while the service is
+available; local session collection continues independently. Upgrades keep
+your saved choice, even when the service is absent. Delivery uses asynchronous version-2 SDK
 messages with a bounded queue and timeout; it never waits for the service in
 the dock event loop. Old history is not replayed when forwarding is enabled.
 

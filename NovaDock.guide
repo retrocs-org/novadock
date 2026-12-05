@@ -97,17 +97,17 @@ Source:  github.com/retrocs-org/novadock
   @{" Install, update or remove " link USING_NOVADOCK 24}
   @{" Start and stop " link USING_NOVADOCK 60}
   @{" First use " link USING_NOVADOCK 72}
-  @{" Move a dock profile to another Amiga " link USING_NOVADOCK 159}
-  @{" Add and arrange tiles " link USING_NOVADOCK 180}
-  @{" Small screens " link USING_NOVADOCK 198}
-  @{" Save settings " link USING_NOVADOCK 211}
-  @{" Update notifications (0.4) " link USING_NOVADOCK 219}
-  @{" Help and development " link USING_NOVADOCK 271}
-  @{" Classic icon colours " link USING_NOVADOCK 288}
-  @{" Warp1260 CPU controls (0.4) " link USING_NOVADOCK 297}
-  @{" Plugin runtime health " link USING_NOVADOCK 335}
-  @{" Additional 0.5 tools " link USING_NOVADOCK 345}
-  @{" Sending a support report " link USING_NOVADOCK 352}
+  @{" Move a dock profile to another Amiga " link USING_NOVADOCK 179}
+  @{" Add and arrange tiles " link USING_NOVADOCK 200}
+  @{" Small screens " link USING_NOVADOCK 218}
+  @{" Save settings " link USING_NOVADOCK 231}
+  @{" Update notifications (0.4) " link USING_NOVADOCK 239}
+  @{" Help and development " link USING_NOVADOCK 291}
+  @{" Classic icon colours " link USING_NOVADOCK 308}
+  @{" Warp1260 CPU controls (0.4) " link USING_NOVADOCK 317}
+  @{" Plugin runtime health " link USING_NOVADOCK 355}
+  @{" Additional 0.5 tools " link USING_NOVADOCK 365}
+  @{" Sending a support report " link USING_NOVADOCK 372}
 
 NovaDock is an application dock for Classic AmigaOS Workbench 3.x. It keeps
 applications, drawers, disks and useful plugin controls within easy reach.
@@ -171,8 +171,28 @@ their layout.
 
 Click a launcher to open its application or drawer. Plugin clicks perform
 their own actions: the clock opens a calendar, Notes opens its collection,
-SHOT takes a screenshot and MODES opens the resolution picker. CPU and RAM
-clicks switch between their meter and graph views.
+SHOT takes a full screenshot and MODES opens the resolution picker.
+Right-click SHOT and choose @{b}Capture window@{ub} to highlight a visible Workbench
+window and see its title before clicking it. Choose @{b}Capture area@{ub} to drag a
+rectangle and see its pixel dimensions. Press Escape or right-click to
+cancel. The screenshot shows the selected region as it appears on Workbench
+and saves it in SHOT's configured drawer. CPU and RAM clicks switch between
+their meter and graph views.
+
+Set a @{b}Dock hot key@{ub} in General preferences to give the dock keyboard focus.
+Arrow keys move through the tiles, including onto the next page when the
+dock is full. Enter launches the selected tile and Escape returns focus to
+the previous Workbench window if it is still open.
+
+AmiNet shows the pending count and active download progress. Its tooltip
+includes both. An outlined exclamation mark points to a failed download in
+the queue. Select a queue row to inspect the failure reason, cancel a
+waiting or active download, or retry a failed or cancelled entry using the
+same download path. AmiNet, Download and Weather can open Tools Preferences
+from their windows. The Archiver offers the same shortcut when a tool is
+missing. AmiNet sends one alert when the queue drains. In each plugin's
+settings, @{b}AmiNotis alerts@{ub} can forward all alerts, errors only, or none when
+forwarding is enabled in General preferences.
 
 Labels apply to application, drawer and plugin captions. @{b}Always@{ub} keeps every
 name at the bottom. @{b}Hover@{ub} shows only the focused tile's name: at the bottom
@@ -2254,7 +2274,7 @@ An ARexx handler could look like this:
 @{b}Sections@{ub}
   @{" Location and forecasts " link WEATHER_PLUGIN 12}
   @{" Requirements " link WEATHER_PLUGIN 32}
-  @{" Settings " link WEATHER_PLUGIN 73}
+  @{" Settings " link WEATHER_PLUGIN 83}
   @{" Weather data " link WEATHER_PLUGIN 92}
 
 Add @{b}Weather@{ub} from Preferences -> Add item -> Plugin. Its executable is
@@ -2283,39 +2303,49 @@ conditions. The window shows the observation time and update status.
 @{b}Requirements@{ub}
 ------------
 
-An internet connection and an HTTPS-capable downloader are required. Weather
-tries the configured executable first, then looks in C: for curl,
-CPU-compatible curl.020 or curl.060, wget, and bebboget00. It tries the next
-candidate after a failed transfer and remembers a working choice while the
-plugin is running. Set an executable and its type in Weather settings when
-using a custom drawer. A downloader with current TLS and certificate support
-is needed; certificate checks are not disabled. Only one download runs at a
-time. HTTPS connections allow up to 90 seconds for DNS, connection and TLS
-setup, and up to 120 seconds for the complete transfer. The dock stops
-waiting after 150 seconds; the independent downloader cleans up when it
-exits. The downloader runs below normal task priority. Failed updates retry
-after five minutes.
+An internet connection and an HTTPS-capable downloader are required.
+Weather, Download and the dock updater use the downloader selected under
+@{b}NovaDock Preferences > Tools@{ub}. NovaDock identifies curl, Wget or bebboget
+from the executable name. Downloads set @{b}Tool Path@{ub} to the bundled executable.
+An empty path uses NovaDock's downloaded tool, with compatible executables
+in C: as a fallback when needed. A downloader with current TLS and
+certificate support is needed; certificate checks are not disabled. Only one
+download runs at a time. HTTPS connections allow up to 90 seconds for DNS,
+connection and TLS setup, and up to 120 seconds for the complete transfer.
+The dock stops waiting after 150 seconds; the independent downloader cleans
+up when it exits. The downloader runs below normal task priority. Failed
+updates retry after five minutes.
 
 For Classic AmigaOS, use a TLS-enabled CPU build of curl
 (https://aminet.net/package/comm/tcp/curl-8.23.0) and the AmiSSL version
 required by that build (https://github.com/jens-maus/amissl/releases). The
 68000 curl build has no TLS; choose a 68020 or later build on a matching
-CPU. Open the Weather tile and choose @{b}Install HTTPS@{ub} to fetch and verify the
-Aminet curl 8.23.0 archive and install its 68020 build for Weather. This
-needs a running TCP/IP stack, AmiSSL 5.27 or newer with its certificates,
-and C:LhA. Allow at least 6 MB of temporary space on the volume containing
-NovaDock's Plugins drawer. Weather stores the executable beside the plugin
-and uses it automatically. On a 68000 or 68010, @{b}Install HTTPS@{ub} installs
-bebboget00 (https://github.com/AmigaPorts/bebboget) from Aminet instead. It
-needs a TCP/IP stack and a 68000-compatible C:LhA. Weather adds the ISRG
-Root X1 certificate to ENVARC:certs if missing, preserving any existing
-copy. AmiSSL is unnecessary for this build. You can also install a
-downloader separately and let Weather discover it in C:. Existing settings
-are kept when upgrading. A Wget build that reports "Unsupported scheme"
-cannot fetch HTTPS URLs, even when ping and ordinary web downloads work.
-Weather reports this limitation in its forecast window. Do not disable
-certificate checks; ensure the Amiga's date is correct and its certificate
-bundle is current.
+CPU. In NovaDock Preferences, open @{b}Tools@{ub} and select @{b}Download@{ub} on the
+Downloader row. NovaDock checks that Aminet is reachable and verifies the
+archive before extracting it. On a 68020 or newer with working AmiSSL and
+certificates, it can install curl 8.23.0. Otherwise it installs the
+68000-compatible bebboget00 (https://github.com/AmigaPorts/bebboget).
+NovaDock stores the tools in NovaDock:Dependencies, bootstraps a compatible
+LhA when needed, and copies the ISRG Root X1 certificate to ENVARC:certs for
+bebboget if the certificate is missing.
+
+The Installer points to Preferences > Tools in its completion summary. On a
+68020 or newer, NovaDock downloads and verifies AmiSSL, then opens the
+official AmiSSL Installer for the system libraries and certificates. Follow
+its prompts and reboot when it asks. @{b}Download and install everything@{ub} also
+includes AmiSSL on supported CPUs.
+
+The NovaDock installer checks the system command drawers in C: for an
+existing downloader, LhA and UnZip. It saves usable paths for tools with no
+configured choice. Preferences detects the installed AmiSSL library through
+the system library path.
+
+You can also install a downloader separately and let Weather discover it in
+C:. Existing settings are kept when upgrading. A Wget build that reports
+"Unsupported scheme" cannot fetch HTTPS URLs, even when ping and ordinary
+web downloads work. Weather reports this limitation in its forecast window.
+Do not disable certificate checks; ensure the Amiga's date is correct and
+its certificate bundle is current.
 
 The last successful forecast is saved in ENVARC:NovaDock/Weather.cache,
 keyed by location and units. A cached forecast can be shown after restarting
@@ -2324,21 +2354,11 @@ or when offline. Invalid or partial responses never replace valid data.
 @{b}Settings@{ub}
 --------
 
-  @{b}Location@{ub}
-      Meaning: City and country used for lookup
-      Default: Empty
-  @{b}Temperature units@{ub}
-      Meaning: Celsius or Fahrenheit
-      Default: C
-  @{b}HTTPS downloader@{ub}
-      Meaning: curl, Wget or bebboget executable
-      Default: C:curl
-  @{b}Downloader type@{ub}
-      Meaning: Command-line options for WGET, CURL or BEBBOGET
-      Default: CURL
-  @{b}Refresh minutes@{ub}
-      Meaning: Automatic interval, 15-360 minutes
-      Default: 30
+  @{b}Setting            Meaning                             Default@{ub}
+  --------------------------------------------------------------
+  Location           City and country used for lookup    Empty
+  Temperature units  Celsius or Fahrenheit               C
+  Refresh minutes    Automatic interval, 15-360 minutes  30
 
 @{b}Weather data@{ub}
 ------------
@@ -3025,12 +3045,13 @@ AmiNotis and its SDK are developed separately. AMINOTIS reads the shared
 AmiNotis inbox; it does not start the service. Existing internal session
 notice collection remains available to code using the current API; no new
 external service is started by this build. General Preferences offers @{b}Send
-alerts to AmiNotis@{ub}, off by default. It forwards only new notices while the
-service is available; local session collection continues independently. The
-saved choice survives service absence. Delivery uses asynchronous version-2
-SDK messages with a bounded queue and timeout; it never waits for the
-service in the dock event loop. Old history is not replayed when forwarding
-is enabled.
+alerts to AmiNotis@{ub}. A fresh installation enables it when Installer detects
+the running AmiNotis service. It forwards only new notices while the service
+is available; local session collection continues independently. Upgrades
+keep your saved choice, even when the service is absent. Delivery uses
+asynchronous version-2 SDK messages with a bounded queue and timeout; it
+never waits for the service in the dock event loop. Old history is not
+replayed when forwarding is enabled.
 
 Support diagnostics and reports include session delivery/drop counts, queued
 and pending notices, unavailable/full-queue/timeout/rejection counts and the
@@ -4096,7 +4117,7 @@ can remove pinned entries. Pins and clipboard contents remain session-local.
   @{" Drop an item " link ARCHIVE_PLUGIN 13}
   @{" Icons and progress " link ARCHIVE_PLUGIN 68}
   @{" Formats and commands " link ARCHIVE_PLUGIN 89}
-  @{" Destinations and source files " link ARCHIVE_PLUGIN 108}
+  @{" Destinations and source files " link ARCHIVE_PLUGIN 115}
 
 Archiver unpacks supported archives and creates ZIP or LHA archives using
 the commands installed in C:. Existing saved Extract tiles keep working; the
@@ -4142,14 +4163,14 @@ live in ENV:/ENVARC: under NovaDock as ArchiveFormat, ArchiveSaveDrawer,
 ArchiveCreateIcon, ArchiveExtractIcon and ArchiveOpenDestination.
 
 Browse opens the standard save requester. The filename extension follows the
-selected format. ZIP creation requires C:Zip; LHA creation requires C:LhA.
-Unpackers alone cannot create an archive. Missing tools are explained
-without changing source files. Single archive drops still open extraction.
-Combined archives put each selected basename at their top level, including
-sources from different parent drawers. Redundant selections already inside a
-selected drawer are included once. Conflicting top-level names are refused;
-rename or narrow the selection before retrying. Up to 128 dropped objects
-are accepted.
+selected format. ZIP creation uses Zip; LhA can create or extract LHA
+archives. Unpackers alone cannot create an archive. Missing tools are
+explained without changing source files. Single archive drops still open
+extraction. Combined archives put each selected basename at their top level,
+including sources from different parent drawers. Redundant selections
+already inside a selected drawer are included once. Conflicting top-level
+names are refused; rename or narrow the selection before retrying. Up to 128
+dropped objects are accepted.
 
 Supported suffixes and common file signatures identify archives. A drawer
 with a name such as Photos.zip is still a drawer and opens compression.
@@ -4182,15 +4203,22 @@ not dismiss it.
 --------------------
 
   @{b}Archive           Commands searched in C:@{ub}
-  ---------------------------------------------------------------
+  -----------------------------------------
   ZIP               UnZip, unzip
   LHA, LZH          LhA, lha
   RAR               UnRAR, unrar, RAR, rar
   ARJ               UnARJ, unarj, ARJ, arj
   LZX               LZX, lzx, UnLZX, unlzx
   TAR               tar
-  TAR.GZ, TGZ       tar (GNU tar with -z; needs gzip in the path)
+  TAR.GZ, TGZ       GNU tar and gzip
   GZ (single file)  gzip
+
+@{b}Preferences > Tools@{ub} provides paths and managed downloads for Zip, UnZip,
+LhA, UnRAR, UnARJ, UnLZX, Tar and gzip in one scrollable list. Zip creates
+archives and UnZip extracts them. The managed UnRAR 3.4.3 handles classic
+RAR archives. To open RAR5, select an installed RAR5-capable UnRAR
+executable. The installer checks C: for usable commands and fills
+unconfigured tool paths.
 
 The first matching command for that format is used. A format remains
 unavailable until one of its commands is installed. Right-click the tile and
@@ -5654,13 +5682,14 @@ Add @{b}DOWNLOAD@{ub} from Add item > Plugins, then click the tile. Enter an HTT
 HTTPS URL and a full @{b}Save as@{ub} filename, such as Work:Downloads/manual.pdf.
 Choose @{b}Queue URL@{ub} to download. Up to eight files can be queued; one runs at a
 time. The tile shows received bytes and a queue badge. Percentage progress
-appears when curl reports it. Closing the window keeps the queue running.
-@{b}Clear waiting@{ub} removes waiting entries and leaves the active transfer alone.
+appears when the downloader reports it. Closing the window keeps the queue
+running. @{b}Clear waiting@{ub} removes waiting entries and leaves the active
+transfer alone.
 
-Edit settings selects an HTTPS-capable curl executable (default C:curl) and
-a default save drawer (default RAM:). curl, its required libraries and a
-working TCP/IP stack must be installed separately. URLs with embedded
-credentials are not accepted. Certificate verification stays enabled.
+Set the default save drawer in @{b}NovaDock Preferences > General@{ub} (default
+RAM:). Choose the executable in @{b}NovaDock Preferences > Tools@{ub}. Downloads set
+@{b}Tool Path@{ub} to the bundled copy. HTTPS requires a compatible downloader and
+up-to-date certificates.
 
 Each file is downloaded into a uniquely named temporary drawer on the chosen
 destination volume, then moved to the requested filename after success.
@@ -5724,8 +5753,8 @@ Places: https://docs.xfce.org/panel-plugins/xfce4-places-plugin/start
 ========
 
 Click @{b}AMINET@{ub} to open its native browser window. It needs a running TCP/IP
-stack with bsdsocket.library; no external downloader or web browser is
-needed. The first opening loads recent uploads. Networking runs in separate
+stack with bsdsocket.library. Browsing uses NovaDock's native HTTP client.
+The first opening loads recent uploads. Networking runs in separate
 processes, so the dock and browser controls remain responsive during a
 transfer.
 
@@ -5734,17 +5763,18 @@ transfer.
 
   * @{b}Recent@{ub} lists recent uploads. Previous and Next move through result
     pages.
-  * @{b}Categories@{ub} lists Aminet's main sections. Select one and press @{b}Open@{ub}, then
-    select a subcategory and press Open again to list its packages.
-  * Enter at least two characters in the search field and press Return or
-    Search.
-  * Select a package and press @{b}Open@{ub} for its summary, version, architecture,
-    author and requirements. Check these before using a package.
-  * @{b}Readme@{ub} displays its text in a scrollable list. @{b}Back@{ub} returns to packages.
-  * @{b}Get@{ub} opens a Save dialog. Choose the drawer and filename to download it.
-    A progress bar shows the received percentage and downloaded/total size.
-    It clears when the transfer finishes or fails; closing and reopening the
-    browser keeps the current progress.
+  * Select a category and then a subcategory to list its packages.
+  * Enter at least two characters and press Return or @{b}Search@{ub}. Click a column
+    heading to sort the current page by filename, size or upload date.
+  * Select a package for its description. @{b}Readme@{ub} in the sidebar opens its
+    text in a separate window.
+  * @{b}Download@{ub} queues the selected package. @{b}Download Directory@{ub} chooses a
+    destination for subsequent downloads during this session. Downloads use
+    the tool selected in @{b}Preferences > Tools@{ub}. The built-in HTTP client
+    handles package downloads when no external tool is available. The queue
+    shows file progress when the downloader reports a total size. The dock
+    icon shows the active file's percentage. The badge counts files waiting
+    to download.
 
 Existing destination files are never overwritten. A transfer is staged
 beside its destination and committed by rename only after the declared size
@@ -5755,24 +5785,33 @@ automatically.
 @{b}Settings and limits@{ub}
 -------------------
 
-Right-click AMINET and choose Edit settings to set its default download
-drawer. The default is RAM:; choose a disk drawer to retain packages after a
-reboot. One transfer runs at a time. Closing the browser does not cancel an
-active transfer; it can finish while the dock is running. If NovaDock quits,
-its worker finishes independently and removes the unclaimed temporary
-download.
+Set @{b}Download Path@{ub} under @{b}NovaDock Preferences > General@{ub}. The default is RAM:;
+choose a disk drawer to retain packages after a reboot. The bottom panel
+shows the filename and progress. Selecting a row highlights it and shows its
+full source URL, destination path and status in the sidebar. The sidebar's
+@{b}Readme@{ub} button opens the selected download's Readme. Use the arrow scrollbar
+to see earlier rows. On completed rows, the drawer icon opens the Workbench
+drawer. The file icon uses the Workbench viewer when available. ZIP and LhA
+files can also open a read-only contents window using UnZip or LhA from
+Preferences > Tools. Saved files stay at 100% in the panel until NovaDock
+restarts. Up to eight packages can be queued at a time, including the active
+file. Packages transfer in order, and the queue continues while the browser
+is closed and NovaDock is running. If NovaDock quits, its worker finishes
+independently and removes the unclaimed temporary download.
 
-The browser retains its current result page for the running session, without
-background polling. Metadata is limited to 256 KB and a readme to 512
-displayed lines; packages are limited to 64 MB. A listing contains at most
-50 packages. No result page is presented as current when its request fails.
+Search, paging and readme requests use a separate worker while files
+download. The browser retains its current result page for the running
+session, without background polling. Metadata is limited to 256 KB and a
+readme to 512 displayed lines; packages are limited to 64 MB. A listing
+contains at most 50 packages. No result page is presented as current when
+its request fails.
 
-The transport contacts only m68k.aminet.net over HTTP. HTTP does not
-authenticate package contents. Redirects, compressed/chunked responses,
-malformed headers, oversized and incomplete downloads are rejected. DNS
-timing depends on the installed TCP/IP stack. Aminet's HTML layout can
-change and require a parser update. The plugin is not affiliated with
-Aminet.
+The browser loads listings from aminet.net and downloads archives from the
+FAU Aminet mirror over HTTP. HTTP does not authenticate package contents.
+Redirects, compressed/chunked responses, malformed headers, oversized and
+incomplete downloads are rejected. DNS timing depends on the installed
+TCP/IP stack. Aminet's HTML layout can change and require a parser update.
+The plugin is not affiliated with Aminet.
 
 Parsing and transport were adapted from Beam68 under its MIT licence. The
 package includes Aminet-parser-LICENSE.txt with the original notice.
@@ -5783,7 +5822,7 @@ package includes Aminet-parser-LICENSE.txt with the original notice.
 Run python3 tools/run_aminet_qa.py from a configured source tree. The test
 starts a disposable AmigaOS 3.2.3 guest with host-socket networking enabled,
 opens the real Aminet browser, searches for JustName, selects the result and
-saves it through the normal ASL requester. It checks the archive header,
+saves it through the default download action. It checks the archive header,
 compares the bytes with an independent HTTPS download, and tests LHA member
 CRCs. The package is never installed, extracted or executed. Existing
 persistent guest drives are not mounted. Network/service failures make this

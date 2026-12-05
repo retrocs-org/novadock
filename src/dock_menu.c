@@ -72,6 +72,7 @@ static int plugin_settings_action(const struct NDDock *dock,const struct NDItem 
     if (!strcmp(item->id,"CPU") && dock->popup_warp_present) return 1;
     if (!strcmp(item->id,"BITSKIM")) return 4;
     if (!strcmp(item->id,"CLIPBOARD") || !strcmp(item->id,"NOTES")) return 2;
+    if (!strcmp(item->id,"SCREENSHOT")) return 2;
     return plugin_can_launch(dock,item) ? 1 : 0;
 }
 /* Edit mode offers "Undo" for the last move or removal, as the second row. */
@@ -139,6 +140,7 @@ static const char *network_actions[]={"Details...", "Edit settings...", "Remove"
 static const char *bitskim_actions[]={"Open BitSkim", "Send file...", "Toggle receiving", "Cancel transfer", "Edit settings...", "Remove"};
 static const char *notes_actions[]={"Browse notes", "Add new note...", "Edit settings...", "Remove"};
 static const char *clipboard_actions[]={"Clipboard history", "Manage history...", "Edit settings...", "Remove"};
+static const char *screenshot_actions[]={"Capture window...", "Capture area...", "Edit settings...", "Remove"};
 static const char *plugin_actions[] = {
     "Launch", "Edit settings...", "Remove"
 };
@@ -197,6 +199,7 @@ static const char *popup_label_en(const struct NDDock *dock, int item)
         if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"CPU") && dock->popup_warp_present)return warp_cpu_actions[item];
         if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"BITSKIM"))return bitskim_actions[item];
         if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"CLIPBOARD"))return clipboard_actions[item];
+        if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"SCREENSHOT"))return screenshot_actions[item];
         if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"NOTES"))return notes_actions[item];
         if (it->kind==ND_ITEM_PLUGIN)
             return plugin_actions[item + (plugin_can_launch(dock,it) ? 0 : 1)];
@@ -716,6 +719,11 @@ static int plugin_popup_action(struct NDDock *dock, int index, int action)
         else if(action==2)dock->conf.items[index].media_event|=ND_EVENT_BITSKIM_RECEIVING;
         else if(action==3)dock->conf.items[index].media_event|=ND_EVENT_BITSKIM_CANCEL;
 
+        return 0;
+    }
+    if(!strcmp(item->id,"SCREENSHOT")){
+        dock->plugin_event2[index]&=~(ND_EVENT2_SHOT_WINDOW|ND_EVENT2_SHOT_AREA);
+        dock->plugin_event2[index]|=action==0 ? ND_EVENT2_SHOT_WINDOW:ND_EVENT2_SHOT_AREA;
         return 0;
     }
     if(!strcmp(item->id,"NOTES")){

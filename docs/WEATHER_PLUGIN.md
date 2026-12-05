@@ -25,11 +25,9 @@ conditions. The window shows the observation time and update status.
 ## Requirements
 
 An internet connection and an HTTPS-capable downloader are required.
-Weather tries the configured executable first, then looks in `C:` for
-`curl`, CPU-compatible `curl.020` or `curl.060`, `wget`, and `bebboget00`. It tries the
-next candidate after a failed transfer and remembers a working choice while
-the plugin is running. Set an executable and its type in Weather settings
-when using a custom drawer. A downloader with current TLS and certificate support
+Weather, Download and the dock updater use the downloader selected under
+**NovaDock Preferences > Tools**. NovaDock identifies curl, Wget or bebboget from the executable name. Downloads set **Tool Path** to the bundled executable. An empty path uses NovaDock's downloaded tool,
+with compatible executables in `C:` as a fallback when needed. A downloader with current TLS and certificate support
 is needed; certificate checks are not disabled. Only one download runs at a
 time. HTTPS connections allow up to 90 seconds for DNS, connection and TLS
 setup, and up to 120 seconds for the complete transfer. The dock stops waiting
@@ -41,16 +39,26 @@ For Classic AmigaOS, use a TLS-enabled CPU build of
 [curl](https://aminet.net/package/comm/tcp/curl-8.23.0) and the
 [AmiSSL version required by that build](https://github.com/jens-maus/amissl/releases).
 The 68000 curl build has no TLS; choose a 68020 or later build on a matching CPU.
-Open the Weather tile and choose **Install HTTPS** to fetch and verify the
-Aminet curl 8.23.0 archive and install its 68020 build for Weather. This needs
-a running TCP/IP stack, AmiSSL 5.27 or newer with its certificates, and
-`C:LhA`. Allow at least 6 MB of temporary space on the volume containing NovaDock’s Plugins drawer.
-Weather stores the executable beside the plugin and uses it automatically.
-On a 68000 or 68010, **Install HTTPS** installs
-[bebboget00](https://github.com/AmigaPorts/bebboget) from Aminet instead.
-It needs a TCP/IP stack and a 68000-compatible `C:LhA`.
-Weather adds the ISRG Root X1 certificate to `ENVARC:certs` if missing,
-preserving any existing copy. AmiSSL is unnecessary for this build.
+In NovaDock Preferences, open **Tools** and select **Download** on the
+Downloader row. NovaDock checks that Aminet is reachable and verifies the
+archive before extracting it. On a 68020 or newer with working AmiSSL and
+certificates, it can install curl 8.23.0. Otherwise it installs the
+68000-compatible [bebboget00](https://github.com/AmigaPorts/bebboget).
+NovaDock stores the tools in `NovaDock:Dependencies`, bootstraps a compatible
+LhA when needed, and copies the ISRG Root X1 certificate to `ENVARC:certs` for
+bebboget if the certificate is missing.
+
+The Installer points to Preferences > Tools in its completion summary.
+On a 68020 or newer, NovaDock downloads and verifies AmiSSL, then opens
+the official AmiSSL Installer for the system libraries and certificates.
+Follow its prompts and reboot when it asks. **Download and install everything**
+also includes AmiSSL on supported CPUs.
+
+The NovaDock installer checks the system command drawers in `C:` for an
+existing downloader, LhA and UnZip. It saves usable paths for tools with no
+configured choice. Preferences detects the installed AmiSSL library
+through the system library path.
+
 You can also install a downloader separately and let Weather discover it in
 `C:`. Existing settings are kept when upgrading. A Wget build that
 reports “Unsupported scheme” cannot fetch HTTPS URLs, even when ping and ordinary
@@ -68,8 +76,6 @@ or when offline. Invalid or partial responses never replace valid data.
 |---|---|---|
 | Location | City and country used for lookup | Empty |
 | Temperature units | Celsius or Fahrenheit | C |
-| HTTPS downloader | curl, Wget or bebboget executable | `C:curl` |
-| Downloader type | Command-line options for WGET, CURL or BEBBOGET | CURL |
 | Refresh minutes | Automatic interval, 15–360 minutes | 30 |
 
 ## Weather data

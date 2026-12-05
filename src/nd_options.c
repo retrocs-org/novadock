@@ -310,6 +310,10 @@ int nd_option_validate(const struct NDOptionDef *def, const char *value)
     }
     return 0;
 }
+const struct NDOptionDef nd_aminotis_alert_option={
+    "","AMINOTIS_ALERTS","AmiNotis alerts","CHOICE","ALL,ERRORS,OFF","ALL"
+};
+
 int nd_option_collect(const struct NDConfig *cfg, const char *id,
                       struct NDOptionDef *out, int maximum)
 {
@@ -329,6 +333,11 @@ int nd_option_collect(const struct NDConfig *cfg, const char *id,
         }
     for (i=0; i<cfg->def_count && n<maximum; ++i)
         if (!strcmp(cfg->defs[i].id,id)) out[n++]=cfg->defs[i];
+    if(n<maximum){
+        out[n]=nd_aminotis_alert_option;
+        strncpy(out[n].id,id,sizeof(out[n].id)-1);
+        ++n;
+    }
     return n;
 }
 

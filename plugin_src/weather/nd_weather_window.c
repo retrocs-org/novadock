@@ -74,7 +74,7 @@ void nd_weather_view_close(struct NDWeatherView *p)
 }
 struct NDWeatherView *nd_weather_view_open(const char *location,int fahrenheit,const struct NDWeather *weather,int have,int stale,const char *status)
 {
- struct NDWeatherView *p;struct DrawInfo *di;struct Gadget *last;struct NewGadget ng;struct TextAttr font={(STRPTR)"topaz.font",8,0,0};int h,i;static const char *buttons[]={"Refresh","Close","Install HTTPS"};static const ULONG colors[5]={0x263342UL,0x719bc4UL,0xe1e9efUL,0x72c3d3UL,0xe6c879UL};
+ struct NDWeatherView *p;struct DrawInfo *di;struct Gadget *last;struct NewGadget ng;struct TextAttr font={(STRPTR)"topaz.font",8,0,0};int h,i;static const char *buttons[]={"Refresh","Close","Tools Prefs"};static const ULONG colors[5]={0x263342UL,0x719bc4UL,0xe1e9efUL,0x72c3d3UL,0xe6c879UL};
  p=AllocVec(sizeof(*p),MEMF_PUBLIC|MEMF_CLEAR);if(!p)return NULL;
  IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);GfxBase=(struct GfxBase *)OpenLibrary("graphics.library",39);GadToolsBase=OpenLibrary("gadtools.library",39);if(!IntuitionBase||!GfxBase||!GadToolsBase)goto fail;
  p->screen=LockPubScreen("Workbench");if(!p->screen)goto fail;p->font=OpenFont(&font);if(!p->font)goto fail;
@@ -85,7 +85,7 @@ struct NDWeatherView *nd_weather_view_open(const char *location,int fahrenheit,c
  for(i=0;i<5;++i)p->icons[i]=(UWORD)FindColor(p->screen->ViewPort.ColorMap,((colors[i]>>16)&255UL)*0x01010101UL,((colors[i]>>8)&255UL)*0x01010101UL,(colors[i]&255UL)*0x01010101UL,-1);
  p->visual=GetVisualInfo(p->screen,TAG_DONE);if(!p->visual)goto fail;last=CreateContext(&p->gadgets);if(!last)goto fail;
  memset(&ng,0,sizeof(ng));ng.ng_VisualInfo=p->visual;ng.ng_TextAttr=&font;ng.ng_Flags=PLACETEXT_IN;ng.ng_TopEdge=h-26;ng.ng_Height=18;
- for(i=0;i<3;++i){ng.ng_LeftEdge=12+i*(p->width-24)/3;ng.ng_Width=(p->width-36)/3;ng.ng_GadgetID=100+i;ng.ng_GadgetText=(STRPTR)buttons[i];last=CreateGadget(BUTTON_KIND,last,&ng,TAG_DONE);if(!last)goto fail;}
+ for(i=0;i<3;++i){ng.ng_LeftEdge=12+i*(p->width-24)/3;ng.ng_Width=(p->width-32)/3;ng.ng_GadgetID=100+i;ng.ng_GadgetText=(STRPTR)buttons[i];last=CreateGadget(BUTTON_KIND,last,&ng,TAG_DONE);if(!last)goto fail;}
  sprintf(p->title,"%.90s - Weather",*location ? location:"NovaDock");p->weather=*weather;p->have=have;p->stale=stale;p->fahrenheit=fahrenheit;strncpy(p->status,status,95);
  p->window=OpenWindowTags(NULL,WA_Title,(ULONG)p->title,WA_PubScreen,(ULONG)p->screen,WA_Left,(p->screen->Width-p->width)/2,WA_Top,p->screen->BarHeight+2,WA_Width,p->width,WA_Height,h,WA_Gadgets,(ULONG)p->gadgets,
  WA_Flags,WFLG_CLOSEGADGET|WFLG_DRAGBAR|WFLG_DEPTHGADGET|WFLG_ACTIVATE|WFLG_SIMPLE_REFRESH,WA_IDCMP,IDCMP_CLOSEWINDOW|IDCMP_RAWKEY|IDCMP_REFRESHWINDOW|IDCMP_GADGETUP,TAG_DONE);

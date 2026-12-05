@@ -65,7 +65,7 @@ static void check(struct Page *p,struct NewGadget *g,int flags){
 # Each page uses its actual field helper; compact transforms are not duplicated.
 helpers=[];cases=[]
 specs=[
- ('prefs/novadockprefs.c','static int open_editor(', 'setup_gadget','prefs_general',208, [('create_button',False)]),
+ ('prefs/novadockprefs.c','static int open_editor(', 'setup_gadget','prefs_general',224, [('create_button',False)]),
  ('prefs/novadockappearanceprefs.c','static int open_editor(', 'setup_gadget','prefs_appearance',None,[('create_button',False)]),
  ('prefs/novadockitemprefs.c','static int open_ui(', 'ng_init','prefs_organize',219,[('button',False)]),
  ('prefs/novadockmanagerprefs.c','static int open_manager(', 'm_field','prefs_plugins',240,[('m_button',False)]),
@@ -73,7 +73,7 @@ specs=[
  ('prefs/novadockadditemprefs.c','static int open_add_ui(', 'add_ng','prefs_add',None,[('add_button',False),('add_string',False),('add_readonly_string',False)]),
  ('prefs/novadocklauncherprefs.c','static int open_ui(', 'ng_init','prefs_launcher',None,[('button',False)]),
  ('prefs/novadocklayoutprefs.c','static int open_page(', 'ng_init','prefs_layouts',175,[('button',False)]),
- ('prefs/novadockaboutprefs.c','static int open_about_page(', 'about_field','prefs_about',188,[('about_button',False)])]
+ ('prefs/novadockaboutprefs.c','static int open_about_page(', 'about_field','prefs_about',208,[('about_button',False)])]
 for file,sig,helper,name,height,buttons in specs:
  s=(ROOT/file).read_text()
  if sig not in s:
@@ -255,18 +255,21 @@ with tempfile.TemporaryDirectory() as t:
 # bridge or OS calls run: only the constructor's gadget creation is exercised.
 aminet=(ROOT/'plugin_src/aminet/nd_aminet_ui.h').read_text()
 am_fragment=aminet[aminet.index(' top=ui->screen->WBorTop'):aminet.index(' ui->window=OpenWindowTags(')].replace('goto fail','return 0')
+am_declarations=aminet[aminet.index(' struct Gadget *last;',aminet.index('static int am_open(void)')):aminet.index(' if(ui){WindowToFront')]
+am_defs='\n'.join(re.findall(r'^#define AM_(?:QUEUE_\w+|VISIBLE_TRANSFERS) .*',aminet,re.M))
 hass=(ROOT/'plugin_src/hass/nd_hass_ui.c').read_text()
 ha_fragment=hass[hass.index(' memset(&ng,0,sizeof(ng));'):hass.index(' if(devices==2)strcpy(title,')].replace('goto finished','return 0')
-all_tags=sorted(set(re.findall(r'\b(?:GTTX_\w+|GTST_\w+|GTLV_\w+|\w+_KIND|TAG_DONE)\b',am_fragment+ha_fragment)))
-browser_code=pre+'\n'.join(f'#define {tag} {i+10}' for i,tag in enumerate(all_tags))+r'''
-struct TextAttr {int ta_YSize;};struct BrowserScreen {int WBorTop;struct TextAttr *Font;};
-struct Browser {int width,height,labels;void *visual,*query,*list,*filter,*room,*room_button,*extra,*status;struct {int capacity;char area[96];} model;struct BrowserScreen *screen;};
+all_tags=sorted(set(re.findall(r'\b(?:GTTX_\w+|GTST_\w+|GTLV_\w+|GTSC_\w+|GA_\w+|PGA_\w+|LORIENT_VERT|\w+_KIND|TAG_DONE|TRUE)\b',am_fragment+ha_fragment)))
+browser_code=pre+'\n'.join(f'#define {tag} {i+10}' for i,tag in enumerate(all_tags))+'\n'+am_defs+r'''
+struct TextAttr {STRPTR ta_Name;int ta_YSize,ta_Style,ta_Flags;};struct BrowserScreen {int WBorTop;struct TextAttr *Font;};
+struct Browser {int width,height,labels,list_width,panel_top,panel_bottom,queue_top,queue_rows,queue_height;void *visual,*query,*list,*filter,*room,*room_button,*extra,*status,*readme,*queue_scroll,*retry,*cancel;struct {int capacity;char area[96];} model;struct BrowserScreen *screen;};
 static struct NewGadget captured[32];static int captured_count;
 static void *CreateGadget(int kind,void *last,struct NewGadget *ng,...){(void)kind;(void)last;captured[captured_count++]=*ng;return ng;}
 static int nd_hass_picker_rows(int h,int fy){return (h-4)/fy;}
+static int am_make_queue_actions(void){return 1;}
 static int construct_am(struct Browser *ui){
- struct NewGadget ng;struct TextAttr font;int top,i,gap=6;void *last=0;
- static const char *nav[]={"Recent","Categories","Back"},*buttons[]={"Open","Readme","Get","Close"};
+'''+am_declarations+'''
+ last=0;
 '''+am_fragment+r'''
  return 1;}
 static int construct_ha(struct Browser *p,int w,int h,int button_count){

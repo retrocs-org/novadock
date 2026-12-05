@@ -3,6 +3,9 @@
 #include <exec/memory.h>
 #include <exec/execbase.h>
 #include <dos/dos.h>
+#include <intuition/intuition.h>
+#include <proto/intuition.h>
+#include <dos/var.h>
 #include <dos/dostags.h>
 #include <dos/dosextens.h>
 #include <proto/exec.h>
@@ -21,73 +24,31 @@
 #include "nd_weather_art.h"
 #include "nd_fetch_worker.h"
 #include "nd_weather_curl.h"
+#include "nd_downloader_native.h"
+#include "nd_open_tools.h"
+#include "../aminet/nd_aminet_http.h"
 #if defined(ND_PLUGIN_RESOURCES)
 #include "nd_plugin_resources.h"
 #endif
 const char nd_version[]=ND_PLUGIN_VER_STRING(WEATHER,"Weather");
 long __stack=32768;
-struct WeatherSettings {char location[96],program[96],engine[8],units[8];unsigned int minutes;};
-enum WeatherPhase { WEATHER_GEOCODE=1, WEATHER_FORECAST, WEATHER_INSTALL_CURL };
-struct WeatherJob {struct MsgPort *port;char name[80],directory[160],command[1800];ULONG started;int transferred,phase,engine;};
+struct WeatherSettings {char location[96],units[8];unsigned int minutes;};
+enum WeatherPhase { WEATHER_GEOCODE=1, WEATHER_FORECAST };
+struct WeatherJob {struct MsgPort *port;char name[80],directory[160],command[1800],tool[36];ULONG started;int transferred,phase,engine;};
 static struct NDWeather forecast;
 static struct WeatherJob job;
 static char response[ND_WEATHER_RESPONSE+2],latitude[20],longitude[20],status[80];
 static int have,stale;
+extern struct IntuitionBase *IntuitionBase;
 extern struct ExecBase *SysBase;
-enum WeatherDownloader { USE_WGET, USE_CURL, USE_BEBBOGET };
-static const struct {const char *path; int engine;} downloaders[]={
-    {ND_WEATHER_CURL,USE_CURL},{ND_WEATHER_BEBBOGET,USE_BEBBOGET},
-    {"C:curl",USE_CURL},{"C:curl.020",USE_CURL},{"C:curl.060",USE_CURL},
-    {"C:wget",USE_WGET},{"C:bebboget00",USE_BEBBOGET}
-};
-#define DOWNLOADER_COUNT (1+sizeof(downloaders)/sizeof(downloaders[0]))
-static unsigned int preferred,attempts;
-static int compatible(const char *path)
-{
-    size_t length=strlen(path);
-    if(length>=4 && !strcmp(path+length-4,".020"))
-        return (SysBase->AttnFlags&AFF_68020)!=0;
-    if(length>=4 && !strcmp(path+length-4,".060"))
-        return (SysBase->AttnFlags&(AFF_68060|AFF_FPU40))==(AFF_68060|AFF_FPU40);
-    return 1;
-}
-static int resolve_downloader(const struct WeatherSettings *s,char *path,size_t size,int *engine)
-{
-    unsigned int candidate;
-    char lower[180];
-    int configured=!strcmp(s->engine,"WGET") ? USE_WGET :
-                   (!strcmp(s->engine,"BEBBOGET") ? USE_BEBBOGET:USE_CURL);
-    /* Rotate through the configured downloader and the built-in candidates. */
-    while(attempts<DOWNLOADER_COUNT){
-        BPTR lock;
-        const char *name;
-        size_t i;
-        candidate=(preferred+attempts++)%DOWNLOADER_COUNT;
-        name=candidate ? downloaders[candidate-1].path:s->program;
-        *engine=candidate ? downloaders[candidate-1].engine:configured;
-        if(!name[0] || (candidate && !strcmp(name,s->program) && *engine==configured))continue;
-        lock=Lock((STRPTR)name,ACCESS_READ);
-        if(lock){
-            LONG ok=NameFromLock(lock,path,size);
-            UnLock(lock);
-            if(!ok)continue;
-            for(i=0;path[i];++i)lower[i]=(char)tolower((unsigned char)path[i]);
-            lower[i]=0;
-            if(compatible(lower))return 1;
-        }
-    }
-    return 0;
-}
 static ULONG received;
 static void settings_read(const char *id,struct WeatherSettings *s)
 {
-    struct NDOptionString fields[5];char minutes[12];
+    struct NDOptionString fields[3];char minutes[12];
     fields[0].key="LOCATION";fields[0].fallback="";fields[0].out=s->location;fields[0].limit=sizeof(s->location);
-    fields[1].key="PROGRAM";fields[1].fallback="C:curl";fields[1].out=s->program;fields[1].limit=sizeof(s->program);
-    fields[2].key="ENGINE";fields[2].fallback="CURL";fields[2].out=s->engine;fields[2].limit=sizeof(s->engine);
-    fields[3].key="UNITS";fields[3].fallback="C";fields[3].out=s->units;fields[3].limit=sizeof(s->units);
-    fields[4].key="REFRESH_MINUTES";fields[4].fallback="30";fields[4].out=minutes;fields[4].limit=sizeof(minutes);
-    nd_plugin_option_strings(id,fields,5);s->minutes=(unsigned int)atoi(minutes);
+    fields[1].key="UNITS";fields[1].fallback="C";fields[1].out=s->units;fields[1].limit=sizeof(s->units);
+    fields[2].key="REFRESH_MINUTES";fields[2].fallback="30";fields[2].out=minutes;fields[2].limit=sizeof(minutes);
+    nd_plugin_option_strings(id,fields,3);s->minutes=(unsigned int)atoi(minutes);
     if(s->minutes<15 || s->minutes>360)s->minutes=30;
 }
 static int read_response(const char *path)
@@ -127,35 +88,32 @@ static void job_close(void)
     if(!job.transferred && job.directory[0])fetch_clean(job.directory);
     memset(&job,0,sizeof(job));
 }
-static int job_start(const char *program,const struct WeatherSettings *s,const char *url,int phase)
+static int job_start(const char *program,const char *url,int phase)
 {
     BPTR lock,input,output;char executable[180],tool[370],quoted[1800],self[370],command[600],path[200];
     int serial,engine;size_t n;LONG rc;
     if(job.port)return 0;
-    if(phase!=WEATHER_INSTALL_CURL && !resolve_downloader(s,executable,sizeof(executable),&engine)){
-        if(!status[0])strcpy(status,"No HTTPS downloader found; use Install HTTPS");
+    if(!nd_downloader_resolve(executable,sizeof(executable),&engine)){
+        if(GetVar(ND_DEPENDENCY_PROGRAM_VAR,executable,sizeof(executable),GVF_GLOBAL_ONLY)>0)
+            sprintf(status,"Cannot open downloader %.36s. See Tools.",executable);
+        else strcpy(status,"HTTPS downloader missing. Choose Tools Preferences.");
         return 0;
     }
     memset(&job,0,sizeof(job));job.phase=phase;job.started=weather_ticks();
-    if(phase!=WEATHER_INSTALL_CURL)job.engine=engine;
+    job.engine=engine; sprintf(job.tool,"%.35s",FilePart(executable));
     for(serial=0;serial<20;++serial){sprintf(job.directory,"T:NovaDockWeather-%08lx-%08lx-%d",(ULONG)FindTask(NULL),job.started,serial);lock=CreateDir(job.directory);if(lock){UnLock(lock);break;}}
     if(serial==20){job.directory[0]=0;return 0;}
-    if(phase==WEATHER_INSTALL_CURL){
-        if(!nd_quote_path(self,sizeof(self),program))goto fail;
-        sprintf(job.command,"%s INSTALL %s",self,job.directory);
-    }else{
-        if(!nd_quote_path(tool,sizeof(tool),executable))goto fail;
-        sprintf(path,"%s/response",job.directory);if(!nd_quote_path(quoted,sizeof(quoted),path))goto fail;
-        sprintf(job.command,"%s %s %s",tool,engine==USE_CURL ? "--disable --fail --silent --show-error --connect-timeout 90 --max-time 120 --output":
-                engine==USE_BEBBOGET ? "-q -T 120 --redir 1 -o":"--no-verbose --timeout=30 --tries=1 --output-document",quoted);
-        if(engine==USE_WGET){
-            sprintf(path,"%s/fetch.log",job.directory);
-            if(!nd_quote_path(quoted,sizeof(quoted),path))goto fail;
-            strcat(job.command," --output-file ");strcat(job.command,quoted);
-        }
-        n=strlen(job.command);if(!nd_quote_path(quoted,sizeof(quoted),url) || n+strlen(quoted)+2>=sizeof(job.command))goto fail;
-        strcat(job.command," ");strcat(job.command,quoted);
+    if(!nd_quote_path(tool,sizeof(tool),executable))goto fail;
+    sprintf(path,"%s/response",job.directory);if(!nd_quote_path(quoted,sizeof(quoted),path))goto fail;
+    sprintf(job.command,"%s %s %s",tool,engine==ND_DOWN_CURL ? "--disable --fail --silent --show-error --connect-timeout 90 --max-time 120 --output":
+            engine==ND_DOWN_BEBBOGET ? "-q -T 120 --redir 1 -o":"--no-verbose --timeout=30 --tries=1 --output-document",quoted);
+    if(engine==ND_DOWN_WGET){
+        sprintf(path,"%s/fetch.log",job.directory);
+        if(!nd_quote_path(quoted,sizeof(quoted),path))goto fail;
+        strcat(job.command," --output-file ");strcat(job.command,quoted);
     }
+    n=strlen(job.command);if(!nd_quote_path(quoted,sizeof(quoted),url) || n+strlen(quoted)+2>=sizeof(job.command))goto fail;
+    strcat(job.command," ");strcat(job.command,quoted);
     job.port=CreateMsgPort();if(!job.port)goto fail;
     sprintf(job.name,"NovaDock.Weather.%08lx.%08lx.%d",(ULONG)FindTask(NULL),job.started,serial);job.port->mp_Node.ln_Name=job.name;
     Forbid();AddPort(job.port);Permit();
@@ -163,7 +121,7 @@ static int job_start(const char *program,const struct WeatherSettings *s,const c
     input=Open("NIL:",MODE_OLDFILE);output=Open("NIL:",MODE_NEWFILE);
     if(!input || !output){if(input)Close(input);if(output)Close(output);goto fail;}
     rc=SystemTags(command,SYS_Input,input,SYS_Output,output,SYS_Asynch,TRUE,NP_StackSize,32768UL,TAG_DONE);
-    if(rc==-1){Close(input);Close(output);goto fail;}strcpy(status,phase==WEATHER_INSTALL_CURL ? "Installing downloader from Aminet":"Updating forecast");return 1;
+    if(rc==-1){Close(input);Close(output);goto fail;}strcpy(status,"Updating forecast");return 1;
 fail:job_close();return 0;
 }
 /* 0 waiting, 1 valid response ready, -1 failure. */
@@ -183,95 +141,127 @@ static int job_events(void)
             int message;
             sprintf(path,"%s/response",m->directory);
             message=read_response(path);
-            if(message && job.engine==USE_BEBBOGET)message=nd_weather_decode_chunks(response);
+            if(message && job.engine==ND_DOWN_BEBBOGET)message=nd_weather_decode_chunks(response);
             result=m->result==0 && message ? 1:-1;
-            if(job.phase==WEATHER_INSTALL_CURL){
-                snprintf(status,sizeof(status),"%s",message ? response:"Downloader installation failed");
-            }else if(result<0){
+            if(result<0){
                 FILE *log;char detail[4097];size_t size=0;const char *problem;
                 sprintf(path,"%s/fetch.log",m->directory);log=fopen(path,"rb");
                 if(log){size=fread(detail,1,sizeof(detail)-1,log);fclose(log);}detail[size]=0;
                 problem=nd_weather_download_problem(detail);
                 if(problem){strncpy(status,problem,sizeof(status)-1);status[sizeof(status)-1]=0;}
-                else if(m->result)sprintf(status,"HTTPS downloader failed (code %ld)",m->result);
+                else if(m->result)sprintf(status,"Downloader %s failed (code %ld)",job.tool,m->result);
                 else strcpy(status,"Weather service returned an empty or oversized response");
             }
             fetch_clean(m->directory);FreeVec(m);break;
         }
     }
-    if(!result && (ULONG)(weather_ticks()-job.started)>=(job.phase==WEATHER_INSTALL_CURL ? 21000UL:7500UL)){strcpy(status,job.phase==WEATHER_INSTALL_CURL ? "Downloader installation timed out":"Weather download timed out");result=-1;}
+    if(!result && (ULONG)(weather_ticks()-job.started)>=7500UL){strcpy(status,"Weather download timed out");result=-1;}
     return result;
 }
 static struct NDWeatherView *panel_open(const struct WeatherSettings *s)
 {return nd_weather_view_open(s->location,!strcmp(s->units,"F"),&forecast,have,stale,status);}
 static void panel_update(struct NDWeatherView *panel,const struct WeatherSettings *s)
 {nd_weather_view_update(panel,!strcmp(s->units,"F"),&forecast,have,stale,status);}
+static int ask_install_dependencies(void)
+{
+    struct EasyStruct request={sizeof(struct EasyStruct),0,"NovaDock Dependencies",
+        "Download and install HTTPS tools and LhA from Aminet?\n"
+        "A running TCP/IP stack is required.", "Install tools|Skip"};
+    int accepted;
+    IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);
+    if(!IntuitionBase)return 0;
+    accepted=EasyRequestArgs(NULL,&request,NULL,NULL)==1;
+    CloseLibrary((struct Library *)IntuitionBase);
+    IntuitionBase=NULL;
+    return accepted;
+}
+
 int main(int argc,char **argv)
 {
     struct NDClient client;struct NDWeatherView *panel=NULL;struct WeatherSettings settings,next;
     unsigned int event,elapsed=0;unsigned long key=0,until=0,last_attempt=0,interval,extra;
-    char url[1000],caption[32],value[32],badge[2];int reread=1,pending=0,install_pending=0,result,phase,action,changed,downloader_changed;
+    char url[1000],caption[32],value[32],badge[2];int reread=1,pending=0,result,phase,action,changed;
     if(argc==3 && !strcmp(argv[1],"WORK"))return fetch_worker(argv[2]);
-    if(argc==3 && !strcmp(argv[1],"INSTALL") && FETCH_DIR_VALID(argv[2]) &&
-       strlen(argv[2])<sizeof(job.directory)){
-        char path[200];
+    if(argc==2 && !strcmp(argv[1],"DEPENDENCIES-CHECK")){
+        struct MsgPort *guard=CreateMsgPort();
+        FILE *file;
+        int available,claimed=0;
+        if(!guard)return 20;
+        Forbid();
+        if(!FindPort(ND_DEPENDENCY_PROBE_PORT)){
+            guard->mp_Node.ln_Name=ND_DEPENDENCY_PROBE_PORT;AddPort(guard);claimed=1;
+        }
+        Permit();
+        if(!claimed){DeleteMsgPort(guard);return 10;}
         ((struct Process *)FindTask(NULL))->pr_WindowPtr=(APTR)-1;
-        sprintf(path,"%s/response",argv[2]);
-        return nd_weather_install_curl(path);
+        available=nd_aminet_probe_mirror("T:NovaDock-Dependency.probe");
+        file=fopen(ND_DEPENDENCY_ONLINE,"w");
+        if(file){fputs(available ? "1":"0",file);fclose(file);}
+        RemPort(guard);DeleteMsgPort(guard);
+        return available ? 0:10;
+    }
+    if(argc>=2 && argc<=3 && (!strcmp(argv[1],"DEPENDENCIES") || !strcmp(argv[1],"DEPENDENCIES-ASK"))){
+        struct MsgPort *guard;
+        int claimed=0,rc;
+        unsigned int tool=argc==3 ? (unsigned int)atoi(argv[2]):ND_DEP_ALL;
+        if(tool>ND_DEP_LAST)return 20;
+        if(!strcmp(argv[1],"DEPENDENCIES-ASK") && !ask_install_dependencies())return 0;
+        guard=CreateMsgPort();
+        if(!guard)return 20;
+        ((struct Process *)FindTask(NULL))->pr_WindowPtr=(APTR)-1;
+        Forbid();
+        if(!FindPort(ND_DEPENDENCY_JOB_PORT)){
+            guard->mp_Node.ln_Name=ND_DEPENDENCY_JOB_PORT;
+            AddPort(guard);claimed=1;
+        }
+        Permit();
+        if(!claimed){DeleteMsgPort(guard);return 10;}
+        DeleteFile(ND_DEPENDENCY_JOB_RESULT);
+        DeleteFile(ND_DEPENDENCY_PROGRESS);
+        if(nd_aminet_probe_mirror("T:NovaDock-Dependency.preflight"))
+            rc=nd_weather_install_dependency(ND_DEPENDENCY_JOB_RESULT,tool);
+        else{
+            FILE *file=fopen(ND_DEPENDENCY_JOB_RESULT,"w");
+            if(file){fputs("Aminet unavailable. Check your TCP/IP connection.",file);fclose(file);}
+            rc=10;
+        }
+        RemPort(guard);
+        DeleteMsgPort(guard);
+        return rc;
     }
     if(argc<2)return 20;((struct Process *)FindTask(NULL))->pr_WindowPtr=(APTR)-1;
     if(!nd_client_init(&client,argv[1]))return 20;memset(&settings,0,sizeof(settings));strcpy(status,"Set location in Weather settings");
     for(;;){
         if(reread){settings_read(argv[1],&next);changed=strcmp(next.location,settings.location) || strcmp(next.units,settings.units);
-            downloader_changed=strcmp(next.program,settings.program) || strcmp(next.engine,settings.engine);
-            if(downloader_changed){if(job.phase!=WEATHER_INSTALL_CURL)job_close();preferred=attempts=0;until=0;}
             settings=next;key=nd_weather_key(settings.location,!strcmp(settings.units,"F"));reread=0;
-            if(changed){if(job.phase!=WEATHER_INSTALL_CURL)job_close();attempts=0;have=0;stale=0;latitude[0]=longitude[0]=0;cache_load(key);pending=settings.location[0]!=0;until=0;}
+            if(changed){job_close();have=0;stale=0;latitude[0]=longitude[0]=0;cache_load(key);pending=settings.location[0]!=0;until=0;}
             interval=(unsigned long)settings.minutes*3000UL;
             if(have && (ULONG)(weather_ticks()-received)>=interval)stale=1;
-            if(have && !stale && (ULONG)(weather_ticks()-received)<interval){until=interval-(ULONG)(weather_ticks()-received);pending=0;if(job.phase!=WEATHER_INSTALL_CURL)strcpy(status,"Cached forecast");}
+            if(have && !stale && (ULONG)(weather_ticks()-received)<interval){until=interval-(ULONG)(weather_ticks()-received);pending=0;strcpy(status,"Cached forecast");}
             if(panel){nd_weather_view_close(panel);panel=panel_open(&settings);}
         }
         until=until>elapsed ? until-elapsed:0;
         if(settings.location[0] && !until && !job.port)pending=1;
-        if(install_pending && !job.port){
-            install_pending=0;pending=0;
-            if(!job_start(argv[0],&settings,NULL,WEATHER_INSTALL_CURL)){
-                strcpy(status,"Could not start downloader installation");until=15000UL;
-            }
-            panel_update(panel,&settings);
-        }
         if(pending && !job.port){pending=0;last_attempt=weather_ticks();
             result=latitude[0] ? nd_weather_forecast_url(latitude,longitude,!strcmp(settings.units,"F"),url,sizeof(url)):nd_weather_search_url(settings.location,url,sizeof(url));
-            if(!attempts)status[0]=0;
-            if(!result || !job_start(argv[0],&settings,url,latitude[0] ? WEATHER_FORECAST:WEATHER_GEOCODE)){
-                until=15000UL;stale=have;preferred=attempts=0;
+            status[0]=0;
+            if(!result || !job_start(argv[0],url,latitude[0] ? WEATHER_FORECAST:WEATHER_GEOCODE)){
+                until=15000UL;stale=have;
                 if(!status[0])strcpy(status,"Could not start update");
             }
             panel_update(panel,&settings);
         }
         phase=job.phase;result=job_events();
         if(result){job_close();
-            if(phase==WEATHER_INSTALL_CURL){
-                if(result>0)preferred=(SysBase->AttnFlags&AFF_68020) ? 1:2;
-                attempts=0;pending=0;until=result>0 ? 150UL:15000UL;
+            if(result==1 && phase==WEATHER_GEOCODE){
+                if(nd_weather_geocode(response,latitude,longitude,sizeof(latitude))){pending=1;until=0;}
+                else{strcpy(status,"Location not found");until=15000UL;stale=have;}
+            }else if(result==1 && phase==WEATHER_FORECAST && nd_weather_parse(response,&forecast)){
+                have=1;stale=0;received=weather_ticks();until=(ULONG)settings.minutes*3000UL;
+                strcpy(status,"Updated");cache_save(key);
             }else{
-                if(result==1){
-                    preferred=(preferred+attempts-1)%DOWNLOADER_COUNT;
-                    attempts=0;
-                }
-                if(result==1 && phase==WEATHER_GEOCODE){
-                    if(nd_weather_geocode(response,latitude,longitude,sizeof(latitude))){pending=1;until=0;}
-                    else{strcpy(status,"Location not found");until=15000UL;stale=have;}
-                }else if(result==1 && phase==WEATHER_FORECAST && nd_weather_parse(response,&forecast)){
-                    have=1;stale=0;received=weather_ticks();until=(ULONG)settings.minutes*3000UL;
-                    strcpy(status,"Updated");cache_save(key);
-                }else if(result<0 && attempts<DOWNLOADER_COUNT && strcmp(status,"Weather download timed out")){
-                    pending=1;until=0;
-                }else{
-                    if(result>0)strcpy(status,"Weather service returned an invalid forecast");
-                    stale=have;until=15000UL;preferred=attempts=0;
-                }
+                if(result>0)strcpy(status,"Weather service returned an invalid forecast");
+                stale=have;until=15000UL;
             }
             panel_update(panel,&settings);
         }
@@ -283,7 +273,9 @@ int main(int argc,char **argv)
         if(event&ND_EVENT_CLICK){if(panel)nd_weather_view_raise(panel);else panel=panel_open(&settings);}
         action=nd_weather_view_event(panel);
         if(action==-1 || action==101){nd_weather_view_close(panel);panel=NULL;}
-        else if(action==102 && job.phase!=WEATHER_INSTALL_CURL)install_pending=1;
+        else if(action==102 && !nd_open_tools_preferences()){
+            strcpy(status,"Could not open NovaDock Tools Preferences");panel_update(panel,&settings);
+        }
         else if(action==100 && !job.port && (ULONG)(weather_ticks()-last_attempt)>=3000UL){until=0;pending=settings.location[0]!=0;}
         extra=nd_weather_view_signals(panel)|(job.port ? 1UL<<job.port->mp_SigBit:0);
         elapsed=nd_client_wait_signals(&client,500U,extra);

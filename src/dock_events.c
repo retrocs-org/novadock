@@ -396,7 +396,10 @@ static void keyboard_move(struct NDDock *dock,int step)
     int i=dock->hover,n;
     for (n=0;n<dock->conf.count;++n) {
         i=(i+step+dock->conf.count)%dock->conf.count;
-        if (keyboard_focusable(dock,i)) {keyboard_focus(dock,i);return;}
+        if(dock->conf.items[i].kind!=ND_ITEM_SPACER){
+            reveal_dock_item(dock,i);
+            keyboard_focus(dock,i);return;
+        }
     }
 }
 
@@ -404,7 +407,25 @@ static void keyboard_end(struct NDDock *dock)
 {
     if (!dock->keyboard) return;
     dock->keyboard=0;
+    dock->keyboard_previous=NULL;dock->keyboard_previous_port=NULL;
     keyboard_focus(dock,-1);
+}
+
+static void keyboard_escape(struct NDDock *dock)
+{
+    struct Window *previous=dock->keyboard_previous,*window;
+    struct MsgPort *port=dock->keyboard_previous_port;
+    ULONG lock;
+    keyboard_end(dock);
+    if(!previous||!dock->screen)return;
+    /* The original window may have closed while the dock had focus. */
+    Forbid();
+    lock=LockIBase(0);
+    for(window=dock->screen->FirstWindow;window;window=window->NextWindow)
+        if(window==previous && window->UserPort==port)break;
+    UnlockIBase(lock);
+    if(window && IntuitionBase->ActiveWindow==dock->window)ActivateWindow(window);
+    Permit();
 }
 
 void keyboard_begin(struct NDDock *dock)
@@ -412,6 +433,16 @@ void keyboard_begin(struct NDDock *dock)
     int i;
     if (!dock->window || !dock->screen || dock->box_pending) return;
     if (dock->hidden) set_hidden(dock,0);
+    if(!dock->keyboard){
+        ULONG lock=LockIBase(0);
+        struct Window *active=IntuitionBase->ActiveWindow;
+        dock->keyboard_previous=NULL;dock->keyboard_previous_port=NULL;
+        if(active && active!=dock->window && active->WScreen==dock->screen){
+            dock->keyboard_previous=active;
+            dock->keyboard_previous_port=active->UserPort;
+        }
+        UnlockIBase(lock);
+    }
     ActivateWindow(dock->window);
     dock->keyboard=1;
     dock->keyboard_mouse_x=dock->screen->MouseX;
@@ -446,7 +477,7 @@ static int keyboard_key(struct NDDock *dock,ULONG cls,UWORD code,UWORD qualifier
         return 1;
     }
     if (cls!=IDCMP_VANILLAKEY || !dock->keyboard) return 0;
-    if (code==27) {keyboard_end(dock);return 1;}
+    if (code==27) {keyboard_escape(dock);return 1;}
     if (!keyboard_focusable(dock,index)) return 0;
     keyboard_point(dock,index,&mx,&my);
     if (code==13 || code==' ') {click_tile(dock,index,mx,my,qualifier);return 1;}
@@ -708,7 +739,10 @@ void window_events(struct NDDock *dock)
             if (dock->keyboard && dock->screen &&
                 (dock->screen->MouseX!=dock->keyboard_mouse_x ||
                  dock->screen->MouseY!=dock->keyboard_mouse_y))
-                dock->keyboard=0;   /* the pointer takes over */
+                {   /* The pointer takes over without changing window focus. */
+                    dock->keyboard=0;
+                    dock->keyboard_previous=NULL;dock->keyboard_previous_port=NULL;
+                }
             if (dock->keyboard) continue;
             index = dock->edit_mode ? hovered_tile(dock,mx,my):pointer_hover_target(dock,mx,my);
             if(update_music_control_hover(dock,index,mx,my)){

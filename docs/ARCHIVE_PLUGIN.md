@@ -40,7 +40,7 @@ under NovaDock as ArchiveFormat, ArchiveSaveDrawer, ArchiveCreateIcon,
 ArchiveExtractIcon and ArchiveOpenDestination.
 
 Browse opens the standard save requester. The filename extension follows the
-selected format. ZIP creation requires `C:Zip`; LHA creation requires `C:LhA`.
+selected format. ZIP creation uses Zip; LhA can create or extract LHA archives.
 Unpackers alone cannot create an archive. Missing tools are explained without
 changing source files. Single archive drops still open extraction. Combined
 archives put each selected basename at their top level, including sources from
@@ -83,8 +83,16 @@ archive command has finished; clicks during an operation do not dismiss it.
 | ARJ | `UnARJ`, `unarj`, `ARJ`, `arj` |
 | LZX | `LZX`, `lzx`, `UnLZX`, `unlzx` |
 | TAR | `tar` |
-| TAR.GZ, TGZ | `tar` (GNU tar with `-z`; needs `gzip` in the path) |
+| TAR.GZ, TGZ | GNU tar and gzip |
 | GZ (single file) | `gzip` |
+
+**Preferences > Tools** provides paths and managed downloads
+for Zip, UnZip, LhA, UnRAR, UnARJ, UnLZX, Tar and gzip in one scrollable list.
+Zip creates archives and UnZip extracts them. The managed UnRAR 3.4.3
+handles classic RAR archives. To open RAR5, select an installed RAR5-capable
+UnRAR executable. The installer checks `C:` for usable commands and fills
+unconfigured tool paths.
+
 
 The first matching command for that format is used. A format remains
 unavailable until one of its commands is installed. Right-click the tile and

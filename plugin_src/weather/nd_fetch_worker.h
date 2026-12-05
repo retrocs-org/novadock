@@ -20,10 +20,14 @@ static int fetch_send(const char *name,struct FetchMessage *m)
 {struct MsgPort *p;int sent=0;Forbid();p=FindPort((STRPTR)name);if(p){PutMsg(p,(struct Message *)m);sent=1;}Permit();return sent;}
 static void fetch_clean(const char *directory)
 {
-    char path[200];if(!directory || !FETCH_DIR_VALID(directory) || strlen(directory)>150)return;
+    char path[200];if(!directory || !FETCH_DIR_VALID(directory) || strlen(directory)>=sizeof(((struct FetchMessage *)0)->directory))return;
     sprintf(path,"%s/response",directory);DeleteFile(path);sprintf(path,"%s/fetch.log",directory);DeleteFile(path);
 #ifdef FETCH_PROGRESS_FILE
     sprintf(path,"%s/%s",directory,FETCH_PROGRESS_FILE);DeleteFile(path);
+#endif
+#ifdef FETCH_CANCEL_FILE
+    sprintf(path,"%s/%s",directory,FETCH_CANCEL_FILE);DeleteFile(path);
+    sprintf(path,"%s/response.headers",directory);DeleteFile(path);
 #endif
     DeleteFile((STRPTR)directory);
 }
@@ -39,14 +43,14 @@ static void fetch_close_port(struct MsgPort *port)
 }
 /* A separately loaded process owns the downloader and its unique directory.
  * If its resident quits or times out, it finishes and cleans up by itself. */
-static int fetch_worker(const char *parent)
+static int fetch_worker_guarded(const char *parent,const char *guard_name)
 {
     struct MsgPort *guard=CreateMsgPort(),*reply=CreateMsgPort();
     struct FetchMessage *m=AllocVec(sizeof(*m),MEMF_PUBLIC|MEMF_CLEAR);
     BPTR input,output;char log[200];int owner=0,replied=0,i;
     if(!guard || !reply || !m){if(guard)DeleteMsgPort(guard);if(reply)DeleteMsgPort(reply);if(m)FreeVec(m);return 20;}
     ((struct Process *)FindTask(NULL))->pr_WindowPtr=(APTR)-1;
-    Forbid();if(!FindPort(FETCH_GUARD)){guard->mp_Node.ln_Name=FETCH_GUARD;AddPort(guard);owner=1;}Permit();
+    Forbid();if(!FindPort((STRPTR)guard_name)){guard->mp_Node.ln_Name=(STRPTR)guard_name;AddPort(guard);owner=1;}Permit();
     if(!owner){DeleteMsgPort(guard);DeleteMsgPort(reply);FreeVec(m);return 10;}
     m->magic=FETCH_MAGIC;m->kind=1;m->msg.mn_Length=sizeof(*m);m->msg.mn_ReplyPort=reply;
     if(fetch_send(parent,m)){
@@ -67,5 +71,9 @@ static int fetch_worker(const char *parent)
     }
     if(reply)DeleteMsgPort(reply);if(m)FreeVec(m);
     if(guard){Forbid();RemPort(guard);Permit();DeleteMsgPort(guard);}return 0;
+}
+static int fetch_worker(const char *parent)
+{
+    return fetch_worker_guarded(parent,FETCH_GUARD);
 }
 #endif

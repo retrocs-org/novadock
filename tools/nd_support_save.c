@@ -4,6 +4,7 @@
 #define IntuitionBase NDSupportSaveIntuitionBase
 #include <exec/types.h>
 #include <dos/dos.h>
+#include <dos/var.h>
 #include <dos/dosextens.h>
 #include <dos/dostags.h>
 #include <intuition/intuition.h>
@@ -16,6 +17,7 @@
 #include <graphics/gfxbase.h>
 #include <string.h>
 #include <stdio.h>
+#include "nd_dependency_paths.h"
 #include <ctype.h>
 #include "nd_support_save.h"
 #include "nd_interaction.h"
@@ -59,10 +61,14 @@ void nd_support_save_progress(const char *text)
 }
 int nd_support_find_lha(char *path,unsigned int size)
 {
-    static const char *const names[]={"C:LhA","PROGDIR:LhA",NULL};
+    char custom[96];
+    const char *names[]={ND_DEPENDENCY_LHA,"C:LhA","PROGDIR:LhA",NULL};
     struct Process *self=(struct Process *)FindTask(NULL);APTR requesters=self->pr_WindowPtr;
     BPTR lock;struct FileInfoBlock *fib;int i,found=0;
     self->pr_WindowPtr=(APTR)-1L;
+    if(GetVar(ND_DEPENDENCY_LHA_VAR,custom,sizeof(custom),GVF_GLOBAL_ONLY)>0){
+        custom[sizeof(custom)-1]=0;names[0]=custom;names[1]=NULL;
+    }
     fib=AllocDosObject(DOS_FIB,NULL);
     if(fib){for(i=0;names[i]&&!found;++i){
         lock=Lock((STRPTR)names[i],ACCESS_READ);if(!lock)continue;

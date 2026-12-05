@@ -57,8 +57,28 @@ Music, Trash, CPU, RAM, Clock and Preferences. Existing installations retain the
 
 Click a launcher to open its application or drawer. Plugin clicks perform
 their own actions: the clock opens a calendar, Notes opens its collection,
-SHOT takes a screenshot and MODES opens the resolution picker. CPU and RAM
+SHOT takes a full screenshot and MODES opens the resolution picker. Right-click
+SHOT and choose **Capture window** to highlight a visible Workbench window and
+see its title before clicking it. Choose **Capture area** to drag a rectangle
+and see its pixel dimensions. Press Escape or right-click to cancel.
+The screenshot shows the selected region as it appears on Workbench and saves
+it in SHOT’s configured drawer. CPU and RAM
 clicks switch between their meter and graph views.
+
+Set a **Dock hot key** in General preferences to give the dock keyboard focus.
+Arrow keys move through the tiles, including onto the next page when the dock
+is full. Enter launches the selected tile and Escape returns focus to the
+previous Workbench window if it is still open.
+
+AmiNet shows the pending count and active download progress. Its tooltip includes
+both. An outlined exclamation mark points to a failed download in the queue.
+Select a queue row to inspect the failure reason, cancel a waiting or active
+download, or retry a failed or cancelled entry using the same download path.
+AmiNet, Download and Weather can open Tools Preferences from their windows.
+The Archiver offers the same shortcut when a tool is missing.
+AmiNet sends one alert when the queue drains. In each plugin’s settings,
+**AmiNotis alerts** can forward all alerts, errors only, or none when forwarding
+is enabled in General preferences.
 
 Labels apply to application, drawer and plugin captions. **Always** keeps every name at the bottom. **Hover** shows only the focused tile's name: at the bottom with magnification disabled, or in a caption bubble above the tile when magnification is enabled. **Hidden** suppresses names. Status values, controls, meters and badges remain visible.
 

@@ -506,6 +506,20 @@ static int start(struct PluginPrefs *p,const char *id)
             !strcmp(p->config->items[i].id,id)) {found=1;break;}
     if (!found) return 0;
     p->count=nd_option_collect(p->config,id,p->definitions,PP_MAX);
+    /* Keep legacy values readable in existing profiles, but the shared
+     * Tools page now owns executable and downloader-type selection. */
+    {
+        const char *schema=nd_option_schema_id(p->config,id);
+        int row,visible=0;
+        for(row=0;row<p->count;++row){
+            const char *key=p->definitions[row].key;
+            if((!strcmp(schema,"WEATHER") && (!strcmp(key,"PROGRAM") || !strcmp(key,"ENGINE"))) ||
+               (!strcmp(schema,"DOWNLOAD") && (!strcmp(key,"PROGRAM") || !strcmp(key,"DRAWER"))) ||
+               (!strcmp(schema,"AMINET") && !strcmp(key,"DRAWER")))continue;
+            p->definitions[visible++]=p->definitions[row];
+        }
+        p->count=visible;
+    }
     if(!strcmp(nd_option_schema_id(p->config,id),"SENSORS")){
         struct DateStamp stamp;unsigned long now,known=0,stale=0;int kept=0,index;
         DateStamp(&stamp);now=(unsigned long)stamp.ds_Days*86400UL+(unsigned long)stamp.ds_Minute*60UL+(unsigned long)stamp.ds_Tick/50UL;

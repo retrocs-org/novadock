@@ -315,6 +315,7 @@ ENDIF
 Copy Icons/SoftwarePackage.info TO ENVARC:NovaDock.info
 Copy Icons/SoftwarePackage.info TO ENV:NovaDock.info
 Assign NovaDock: SYS:NovaDock
+SYS:NovaDock/Tools/SaveConfig INSTALL-TOOLS
 ; Fallback startup assignments only apply when no custom installation is assigned.
 ; A later GUI install can select other locations without being overridden.
 Echo >>S:User-Startup "; NovaDock standard-location fallback"

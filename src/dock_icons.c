@@ -537,10 +537,17 @@ static void build_one_brush(struct NDDock *dock,int i,int max_width,
     struct RastPort image_rp, mask_rp;
     struct NDILBM *brush;
     int x,y,sx,sy,color,last_color,fitted_width,fitted_height;
+    int width,height;
+    const struct NDItem *item=&dock->conf.items[i];
     brush = dock->brushes[i];
     if (!brush || dock->brush_bitmaps[i] || dock->brush_masks[i]) return;
-    nd_icon_fit(brush->width,brush->height,max_width,max_height,
-                &fitted_width,&fitted_height);
+    width=brush->width;height=brush->height;
+    /* Aminet's 32-pixel collection brush shares the visual footprint of
+     * the 48-pixel dock artwork. Fit it to compact tiles as usual. */
+    if(item->kind==ND_ITEM_PLUGIN && !strcmp(item->id,"AMINET")){
+        width=width*3/2;height=height*3/2;
+    }
+    nd_icon_fit(width,height,max_width,max_height,&fitted_width,&fitted_height);
     if (fitted_width<1 || fitted_height<1) return;
     dock->brush_bitmaps[i] = AllocBitMap(fitted_width,fitted_height,
         dock->screen->RastPort.BitMap->Depth, BMF_CLEAR,

@@ -129,13 +129,13 @@ int nd_archive_command(int kind,const char *tool,const char *archive,
     case ND_ARCHIVE_ARJ:
         /* The common Amiga tool is UnARJ, which has no destination argument
          * and extracts into the current directory. */
-        if (tool_is(tool,"UnARJ"))
+        if (!tool_is(tool,"ARJ"))
             sprintf(command,"CD \"%s\"\n\"%s\" x \"%s\"",destination,tool,archive);
         else
             sprintf(command,"\"%s\" x -y \"%s\" \"%s\"",tool,archive,dest);
         break;
     case ND_ARCHIVE_LZX:
-        if (tool_is(tool,"UnLZX"))
+        if (!tool_is(tool,"LZX"))
             sprintf(command,"CD \"%s\"\n\"%s\" -x \"%s\"",destination,tool,archive);
         else
             sprintf(command,"\"%s\" x \"%s\" \"%s\"",tool,archive,dest);

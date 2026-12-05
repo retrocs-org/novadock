@@ -33,6 +33,17 @@ void nd_prefs_layout_init(struct NDPrefsLayout *layout,
                                       ND_PREFS_BASE_FONT_Y);
 }
 
+void nd_prefs_main_layout_init(struct NDPrefsLayout *layout,
+                               int font_x,int font_y,int screen_width,
+                               int screen_height,int screen_bar_height,int base_height)
+{
+    int fx=sane_font(font_x,ND_PREFS_BASE_FONT_X);
+    int available=screen_width*ND_PREFS_BASE_FONT_X/fx;
+    int width=available>=790 ? 770:available>=720 ? 700:620;
+    nd_prefs_layout_init(layout,font_x,font_y,screen_width,screen_height,
+                         screen_bar_height,width,base_height);
+}
+
 int nd_prefs_layout_x(const struct NDPrefsLayout *layout,int value)
 {
     return scale_value(value,layout->font_x,ND_PREFS_BASE_FONT_X);

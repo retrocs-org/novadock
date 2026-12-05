@@ -366,6 +366,8 @@ struct NDDock {
     /* Keyboard control (DOCK_HOTKEY, cursor keys): hover follows the keys
      * until the pointer moves; KEYBOARD_MOUSE_* is where it was. */
     int keyboard;
+    struct Window *keyboard_previous;
+    struct MsgPort *keyboard_previous_port;
     int keyboard_mouse_x,keyboard_mouse_y;
     /* Tiles to repaint (a byte each: ND_MAX_ITEMS exceeds 32 bits). */
     unsigned char dirty_tiles[ND_MAX_ITEMS];
@@ -585,6 +587,7 @@ int pointer_hover_target(struct NDDock *dock,int mx,int my);
 int hovered_dock_row(struct NDDock *dock,int mx,int my);
 int hovered_scroll(struct NDDock *dock,int mx,int my);
 void scroll_view(struct NDDock *dock,int direction);
+void reveal_dock_item(struct NDDock *dock,int index);
 /* dock_launch.c */
 int launch_command_at(const char *cmd,const char *directory,ULONG stack);
 int launch_command(const char *cmd);

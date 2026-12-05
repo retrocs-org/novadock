@@ -453,6 +453,8 @@ def check_factory_settings(text, nodes):
     factory = (ROOT / 'novadock.cfg').read_bytes()
     edited = factory.replace(b'PLUGIN=Trash|Plugins/Trash|TRASH|METER|ON',
                              b'PLUGIN=Trash|Plugins/Trash|TRASH|METER|OFF')
+    enabled = factory.replace(b'SEND_ALERTS_TO_AMINOTIS=NO', b'SEND_ALERTS_TO_AMINOTIS=YES')
+    assert enabled != factory
     start = next(i for i, n in enumerate(nodes) if head(n) == 'set' and n['items'][1][2] == '#defaults')
     selection = nodes[start:start + 2]
     install = next(n for n in nodes if head(n) == 'procedure' and n['items'][1][2] == 'P_INSTALL')
@@ -466,19 +468,29 @@ def check_factory_settings(text, nodes):
         for c in walk([n]))]
     assert len(settings) == 2
     for staged in (False, True):
-        for saved in (False, True):
+        for saved, service in ((False, False), (False, True), (True, True)):
             files = {'Package:novadock.cfg': edited if staged else factory}
             if staged: files['Package:novadock.cfg.default'] = factory
             if saved:
                 files['ENVARC:NovaDock/novadock.cfg'] = edited
                 files['ENV:NovaDock/novadock.cfg'] = edited
             env = {'#src': 'Package:', '#dest': 'SYS:NovaDock',
-                   '#config': 'ENVARC:NovaDock/novadock.cfg'}
+                   '#config': 'ENVARC:NovaDock/novadock.cfg', '#reset': 0}
             def evaluate(node):
                 if isinstance(node, tuple):
                     if node[0] == 'str': return node[2]
                     return env[node[2]] if node[2] in env else int(node[2])
                 name, args = head(node), node['items'][1:]
+                if name is None:
+                    for statement in node['items']: evaluate(statement)
+                    return
+                if name == 'and': return all(map(evaluate, args))
+                if name == 'cat': return ''.join(map(evaluate, args))
+                if name == 'run':
+                    assert evaluate(args[0]).replace(chr(92), '') == '"Package:SaveConfig" INSTALL-DEFAULTS'
+                    assert 'ENV:NovaDock/novadock.cfg' not in files
+                    if service: files[env['#config']] = enabled
+                    return
                 if name == 'set': env[args[0][2]] = evaluate(args[1]); return
                 if name == 'if':
                     return evaluate(args[1]) if evaluate(args[0]) else (evaluate(args[2]) if len(args) > 2 else None)
@@ -499,8 +511,9 @@ def check_factory_settings(text, nodes):
                 raise AssertionError('unhandled settings operation: ' + str(name))
             for node in selection + [factory_copy] + settings: evaluate(node)
             assert files['SYS:NovaDock/novadock.cfg.default'] == factory
-            assert files['ENVARC:NovaDock/novadock.cfg'] == (edited if saved else factory)
-            assert files['ENV:NovaDock/novadock.cfg'] == (edited if saved else factory)
+            expected = edited if saved else enabled if service else factory
+            assert files['ENVARC:NovaDock/novadock.cfg'] == expected
+            assert files['ENV:NovaDock/novadock.cfg'] == expected
             assert 'ENVARC:NovaDock/novadock.cfg.default' not in files
 
             # Execute the Shell installer's actual conditional Copy statements.
@@ -654,6 +667,11 @@ def main():
     assert '(makeassign "NovaDockApp" #appdir)' in text
     assert '(makeassign "NovaDockPrefs" #prefs)' in text
     assert '(makeassign "NovaDockHelp" #helpdir)' not in text
+    assign = text.index('(makeassign "NovaDock" #dest)')
+    tools = text.index('INSTALL-TOOLS')
+    startup = text.index('; Automatic start: a WBStartup project')
+    assert assign < tools < startup
+    assert shell.index('Assign NovaDock: SYS:NovaDock') < shell.index('SaveConfig INSTALL-TOOLS')
     assert '(makeassign "NovaDock" #dest)' in text
     assert '(rename #app (cat #app ".previous"))' in text
     # Removal must never recursively delete the shared HELP directory.

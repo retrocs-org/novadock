@@ -27,7 +27,7 @@ def main():
  if result.returncode:return result.returncode
  guest=next(Path(line) for line in result.stdout.splitlines() if line.startswith('/private/tmp/nd-native-latest-'))
  archive=guest/'QATests/Downloads/JustName.lha';data=archive.read_bytes()
- with urllib.request.urlopen('https://m68k.aminet.net/util/cli/JustName.lha',timeout=30) as response:expected=response.read(1048577)
+ with urllib.request.urlopen('https://ftp.fau.de/mirrors/aminet/util/cli/JustName.lha',timeout=30) as response:expected=response.read(1048577)
  if len(expected)>1048576 or data!=expected:raise ValueError('Native download differs from independently fetched HTTPS archive')
  subprocess.run([env.get('LHA','lha'),'-t',str(archive)],check=True)
  print('PASS native archive matches independent HTTPS download; LHA CRC passed; bytes=%d sha256=%s'%(len(data),hashlib.sha256(data).hexdigest()))

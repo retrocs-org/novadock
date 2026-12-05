@@ -3,6 +3,7 @@
 #include "nd_config.h"
 /* Types: BOOL, CHOICE (comma-separated values), UINT (min,max), TEXT, FILE.
  * The schema describes UI only. No extra configuration files are created. */
+extern const struct NDOptionDef nd_aminotis_alert_option;
 const struct NDOptionDef *nd_builtin_options(int *count);
 /* Built-in schema ID used for plugin ID: "COMMAND" for any tile whose
  * executable is Plugins/Command (several such tiles share one schema),

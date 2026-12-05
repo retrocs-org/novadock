@@ -5,6 +5,7 @@
  * the local sample; Test is the explicit reversible live-preview action.
  */
 #define A_UPDATES 950
+#define A_TOOLS 951
 #define IntuitionBase NDAppearanceIntuitionBase
 #define GadToolsBase NDAppearanceGadToolsBase
 #define AslBase NDAppearanceAslBase
@@ -1262,8 +1263,8 @@ static int open_editor(struct AppearancePrefs *p)
         font_y=p->screen->RastPort.Font->tf_YSize;
     }
     p->compact=(p->screen->Height-p->screen->BarHeight)*8/font_y<480 || p->screen->Width*8/font_x<720;
-    nd_prefs_layout_init(&p->layout,font_x,font_y,
-        p->screen->Width,p->screen->Height,p->screen->BarHeight,(p->compact ? 620:700),p->compact ? 239:468);
+    nd_prefs_main_layout_init(&p->layout,font_x,font_y,
+        p->screen->Width,p->screen->Height,p->screen->BarHeight,p->compact ? 239:468);
     if (!nd_prefs_layout_fits(&p->layout,10,12)) return 0;
     width=p->layout.window_width;height=p->layout.window_height;
     left=nd_prefs_layout_left(&p->layout);top=nd_prefs_layout_top(&p->layout);
@@ -1281,8 +1282,9 @@ static int open_editor(struct AppearancePrefs *p)
         !create_button(p,10,69,118,A_ITEMS,"Organize") ||
         !create_button(p,10,93,118,A_PLUGIN_MANAGER,"Plugins") ||
         !create_button(p,10,117,118,A_DIAGNOSTICS,"Support") ||
-        !create_button(p,10,141,118,A_UPDATES,"Update") ||
-        !create_button(p,10,165,118,A_ABOUT,"About")) return 0;
+        !create_button(p,10,141,118,A_TOOLS,"Tools") ||
+        !create_button(p,10,165,118,A_UPDATES,"Update") ||
+        !create_button(p,10,188,118,A_ABOUT,"About")) return 0;
     setup_gadget(p,&ng,160,288,18,12,A_COLOURFUL,"Colourful icons");
     ng.ng_Flags=PLACETEXT_RIGHT;
     p->g_colourful=p->last=CreateGadget(CHECKBOX_KIND,p->last,&ng,GTCB_Checked,(ULONG)p->cfg->colourful_icons,TAG_DONE);
@@ -1538,6 +1540,8 @@ static void on_gadget(struct AppearancePrefs *p,UWORD id,UWORD code)
         if (collect_numbers(p,1)) {ND_PREFS_MARK_DIRTY();p->done=1;p->status=ND_PREF_NAV_PLUGIN_MANAGER;}break;
     case A_DIAGNOSTICS:
         if (collect_numbers(p,1)) {ND_PREFS_MARK_DIRTY();p->done=1;p->status=ND_PREF_NAV_DIAGNOSTICS;}break;
+    case A_TOOLS:
+        if (collect_numbers(p,1)) {ND_PREFS_MARK_DIRTY();p->done=1;p->status=ND_PREF_NAV_DEPENDENCIES;}break;
     case A_UPDATES:
         if (collect_numbers(p,1)) {ND_PREFS_MARK_DIRTY();p->done=1;p->status=ND_PREF_NAV_UPDATES;}break;
     case A_ABOUT:

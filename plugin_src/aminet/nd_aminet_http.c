@@ -87,7 +87,13 @@ static int fetch(const char *hostname,const char *path,const char *destination,u
                 header[used++]=buffer[i++];header[used]=0;
                 if(used>=4 && !memcmp(header+used-4,"\r\n\r\n",4)) {
                     if(!nd_aminet_http_header(header,limit,&length)) {
-                        set_error(error,error_cap,"Aminet returned an unsupported HTTP response (or the package is missing).");goto cleanup;
+                        int code=0;
+                        if(sscanf(header,"HTTP/%*s %d",&code)==1 && code!=200){
+                            char message[72];
+                            sprintf(message,"Aminet HTTP %d. Try again or choose another package.",code);
+                            set_error(error,error_cap,message);
+                        }else set_error(error,error_cap,"Aminet returned an unsupported HTTP response.");
+                        goto cleanup;
                     }
                     if(require_length && length<0) {
                         set_error(error,error_cap,"Aminet did not provide an archive size; download was not committed.");goto cleanup;
@@ -126,11 +132,23 @@ int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit
                     unsigned long seconds,int require_length,int (*progress)(unsigned long,unsigned long),
                     char *error,unsigned int error_cap)
 {
-    return fetch("m68k.aminet.net",path,destination,limit,seconds,require_length,progress,error,error_cap);
+    if(require_length)
+        return nd_aminet_fetch_archive_mirror(path,destination,limit,seconds,progress,error,error_cap);
+    return fetch("aminet.net",path,destination,limit,seconds,0,progress,error,error_cap);
+}
+
+int nd_aminet_probe_mirror(const char *destination)
+{
+    char error[80];
+    int ok=fetch("ftp.fau.de","/mirrors/aminet/util/arc/lha_68k.readme",
+                 destination,16384UL,12UL,0,NULL,error,sizeof(error));
+    DeleteFile((STRPTR)destination);
+    return ok;
 }
 
 int nd_aminet_fetch_archive_mirror(const char *path,const char *destination,unsigned long limit,
-                                   unsigned long seconds,char *error,unsigned int error_cap)
+                                   unsigned long seconds,int (*progress)(unsigned long,unsigned long),
+                                   char *error,unsigned int error_cap)
 {
     char mirror_path[401];
     if(!path || path[0]!='/' || strlen(path)>384){
@@ -138,5 +156,5 @@ int nd_aminet_fetch_archive_mirror(const char *path,const char *destination,unsi
         return 0;
     }
     sprintf(mirror_path,"/mirrors/aminet%s",path);
-    return fetch("ftp.fau.de",mirror_path,destination,limit,seconds,1,NULL,error,error_cap);
+    return fetch("ftp.fau.de",mirror_path,destination,limit,seconds,1,progress,error,error_cap);
 }

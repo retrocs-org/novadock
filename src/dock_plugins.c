@@ -926,4 +926,13 @@ void wake_pending_plugins(struct NDDock *dock)
 }
 
 void dock_alert(struct NDDock *dock,const char *source,const char *title,const char *text,unsigned int severity)
-{unsigned long before=dock->alerts.sequence;nd_alerts_add(&dock->alerts,source,title,text,severity,(diagnostic_ticks()-dock->alerts_started)/ND_DIAGNOSTIC_TICKS_PER_SECOND);if(dock->alerts.sequence!=before)nd_aminotis_post(dock->conf.send_alerts_aminotis,source,title,text,severity);}
+{
+    const char *notification=source ? nd_option_get(&dock->conf,source,"AMINOTIS_ALERTS"):NULL;
+    unsigned long before=dock->alerts.sequence;
+    int forward=dock->conf.send_alerts_aminotis;
+    if(notification && (!strcmp(notification,"OFF") ||
+       (!strcmp(notification,"ERRORS") && severity<2)))forward=0;
+    nd_alerts_add(&dock->alerts,source,title,text,severity,
+        (diagnostic_ticks()-dock->alerts_started)/ND_DIAGNOSTIC_TICKS_PER_SECOND);
+    if(dock->alerts.sequence!=before)nd_aminotis_post(forward,source,title,text,severity);
+}

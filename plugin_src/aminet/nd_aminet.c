@@ -76,32 +76,118 @@ int nd_aminet_readme_path(const char *package,char *out,unsigned int cap)
     if(n+8>cap) return 0;
     out[0]='/';memcpy(out+1,package,n);strcpy(out+n+1,".readme");return 1;
 }
-static void parse_row(char *row,int skip,struct NDAminetResults *r)
+static int iso_date(const char *text)
 {
-    char *name,*href,*end,*desc;char path[ND_AMINET_PATH];unsigned int n;
-    if(!strstr(row,"pkg_row") || !(name=strstr(row,"name_col"))) return;
+    unsigned int i;
+    for(i=0;i<10;++i){
+        if(!text[i])return 0;
+        if(i==4 || i==7){if(text[i]!='-')return 0;}
+        else if(!isdigit((unsigned char)text[i]))return 0;
+    }
+    return !text[10] || text[10]==' ';
+}
+static unsigned long size_key(const char *value)
+{
+    char *end;unsigned long base=0,multiple=1,fraction=0,divisor=1;
+    const char *p;
+    if(!isdigit((unsigned char)*value))return 0;
+    base=strtoul(value,&end,10);p=end;
+    if(*p=='.'){
+        ++p;
+        while(isdigit((unsigned char)*p) && divisor<1000){
+            fraction=fraction*10+(*p++-'0');divisor*=10;
+        }
+    }
+    switch(toupper((unsigned char)*p)){
+    case 'K':multiple=1024UL;break;
+    case 'M':multiple=1024UL*1024;break;
+    case 'G':multiple=1024UL*1024*1024;break;
+    }
+    if(base>(0xffffffffUL-multiple)/multiple)return 0xffffffffUL;
+    return base*multiple+(multiple/divisor)*fraction;
+}
+static void parse_row(char *row,int skip,struct NDAminetResults *r,char date[11])
+{
+    char *name,*href,*end,*desc,*size,*cell,*cell_end,text[121];
+    struct NDAminetPackage *entry;
+    char path[ND_AMINET_PATH];unsigned int n;
+    if(!strstr(row,"pkg_row")){
+        if(strstr(row,"colspan") && (cell=strstr(row,"<b>"))!=NULL){
+            nd_aminet_plain(cell+3,text,sizeof(text));
+            if(iso_date(text)){memcpy(date,text,10);date[10]=0;}
+        }
+        return;
+    }
+    name=strstr(row,"name_col");if(!name)return;
     href=strstr(name,"href=\"/");
-    if(!href) return;
-    href+=7;end=strchr(href,'"');if(!end) return;
-    n=(unsigned int)(end-href);if(n>=sizeof(path)) return;
+    if(!href)return;
+    href+=7;end=strchr(href,'"');if(!end)return;
+    n=(unsigned int)(end-href);if(n>=sizeof(path))return;
     memcpy(path,href,n);path[n]=0;
-    if(!nd_aminet_path_valid(path)) return;
+    if(!nd_aminet_path_valid(path))return;
     r->seen++;
-    if(r->seen<=skip || r->count>=ND_AMINET_ROWS) return;
-    strcpy(r->rows[r->count].path,path);
+    if(r->seen<=skip || r->count>=ND_AMINET_ROWS)return;
+    entry=&r->rows[r->count++];
+    strcpy(entry->path,path);strcpy(entry->date,date);
+    size=strstr(end,"size_col");
+    if(size && (cell=strchr(size,'>')) && (cell_end=strstr(cell,"</td"))){
+        *cell_end=0;nd_aminet_plain(cell+1,entry->size,sizeof(entry->size));*cell_end='<';
+        entry->size_key=size_key(entry->size);
+        cell=strstr(cell_end,"<td");
+        if(cell && (cell_end=strstr(cell,"</td"))){
+            *cell_end=0;nd_aminet_plain(cell,text,sizeof(text));*cell_end='<';
+            if(iso_date(text)){memcpy(entry->date,text,10);entry->date[10]=0;}
+        }
+    }
     desc=strstr(end,"href=\"/package/");
-    if(desc && (desc=strchr(desc,'>')) && (end=strstr(++desc,"</a>"))) {
-        *end=0;nd_aminet_plain(desc,r->rows[r->count].title,121);
-    } else r->rows[r->count].title[0]=0;
-    if(!r->rows[r->count].title[0]) nd_aminet_plain(path,r->rows[r->count].title,121);
-    r->count++;
+    if(desc && (desc=strchr(desc,'>')) && (end=strstr(++desc,"</a>"))){
+        *end=0;nd_aminet_plain(desc,entry->title,sizeof(entry->title));
+    }
+    if(!entry->title[0])nd_aminet_plain(path,entry->title,sizeof(entry->title));
+}
+
+static int file_order(const char *a,const char *b)
+{
+    const char *file_a=strrchr(a,'/'),*file_b=strrchr(b,'/');
+    int diff;
+    a=file_a ? file_a+1:a;
+    b=file_b ? file_b+1:b;
+    do{
+        diff=tolower((unsigned char)*a)-tolower((unsigned char)*b);
+        if(diff)return diff;
+    }while(*a++ && *b++);
+    return 0;
+}
+static int package_order(const struct NDAminetPackage *a,const struct NDAminetPackage *b,int column,int descending)
+{
+    int diff=0,known_a=1,known_b=1;
+    if(column==ND_AMINET_SORT_SIZE){
+        known_a=a->size_key!=0;known_b=b->size_key!=0;
+        diff=(a->size_key>b->size_key)-(a->size_key<b->size_key);
+    }else if(column==ND_AMINET_SORT_DATE){
+        known_a=a->date[0]!=0;known_b=b->date[0]!=0;
+        diff=strcmp(a->date,b->date);
+    }else diff=file_order(a->path,b->path);
+    if(known_a!=known_b)return known_b-known_a;
+    if(diff)return descending ? -diff:diff;
+    return file_order(a->path,b->path);
+}
+void nd_aminet_sort(struct NDAminetResults *r,int column,int descending)
+{
+    int i,j;
+    for(i=1;i<r->count;++i){
+        struct NDAminetPackage item=r->rows[i];
+        for(j=i;j>0 && package_order(&item,&r->rows[j-1],column,descending)<0;--j)
+            r->rows[j]=r->rows[j-1];
+        r->rows[j]=item;
+    }
 }
 int nd_aminet_search(FILE *file,int skip,struct NDAminetResults *r)
 {
     static char row[8192];unsigned int n=0;int c,capture=0,overflow=0,listing=0,zero=0;
     unsigned int zero_match=0;
     static const char empty_marker[]="Found 0 matching";
-    char tail[5]={0,0,0,0,0};
+    char tail[5]={0,0,0,0,0},date[11]="";
     if(!file || !r || skip<0 || skip>=50000) return 0;
     memset(r,0,sizeof(*r));
     while((c=fgetc(file))!=EOF) {
@@ -115,7 +201,7 @@ int nd_aminet_search(FILE *file,int skip,struct NDAminetResults *r)
         if(capture) {
             if(n+1<sizeof(row)) row[n++]=(char)c;else overflow=1;
             if(!strcmp(tail,"</tr")) {
-                if(!overflow) { row[n]=0;if(strstr(row,"sort_link_name")) listing=1;parse_row(row,skip,r); }
+                if(!overflow) { row[n]=0;if(strstr(row,"sort_link_name")) listing=1;parse_row(row,skip,r,date); }
                 capture=0;
             }
         }
@@ -172,6 +258,8 @@ int nd_aminet_archive_header(const char *package,const unsigned char *data,unsig
 {
     const char *dot=strrchr(package,'.');
     if(!dot || !data) return 0;
+    if(equal(dot,".run") && dot-package>=3 && equal(dot-3,"lha.run"))
+        return size>=4 && data[0]==0 && data[1]==0 && data[2]==3 && data[3]==0xf3;
     if(equal(dot,".zip")) return size>=4 && data[0]=='P' && data[1]=='K' &&
         ((data[2]==3 && data[3]==4)||(data[2]==5 && data[3]==6));
     if(equal(dot,".gz") || equal(dot,".tgz")) return size>=3 && data[0]==0x1f && data[1]==0x8b && data[2]==8;

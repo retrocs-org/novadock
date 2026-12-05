@@ -595,11 +595,16 @@
         (set #del "ENV:NovaDock/novadock.cfg") (P_DELETE)
     ))
     (if (<> (exists #config) 1)
+    (
         (copyfiles
             (prompt "Installing the default settings")
             (help @copyfiles-help)
             (source #defaults)
-            (dest "ENVARC:NovaDock") (newname "novadock.cfg")))
+            (dest "ENVARC:NovaDock") (newname "novadock.cfg"))
+        ; Check only when creating the first settings, before they are activated.
+        (if (and (= #reset 0) (<> (exists "ENV:NovaDock/novadock.cfg") 1))
+            (run (cat "\"" (tackon #src "SaveConfig") "\" INSTALL-DEFAULTS")))
+    ))
     (if (<> (exists "ENV:NovaDock/novadock.cfg") 1)
         (copyfiles
             (prompt "Activating the settings")
@@ -635,6 +640,10 @@
     (startup "NovaDock manual"
         (prompt "Using the standard HELP: manual location")
         (help @startup-help) (command "; NovaDock manual: HELP:NovaDock.guide"))
+    ; Fill unconfigured tool paths from installed commands after assigning
+    ; the shared drawer, so an update can recognize its existing managed tools.
+    (run (cat """ (tackon #src "SaveConfig") "" INSTALL-TOOLS"))
+
     ; A move leaves the previous copy behind; offer to remove it.
     (if (and (> @user-level 0) (<> #current "") (<> #current (expandpath #dest)))
         (if (askbool
@@ -665,6 +674,7 @@
              "\nPreferences: " (tackon #prefs "NovaDockPrefs")
              "\nShared data: " #dest
              "\nManual: HELP:NovaDock.guide\n\n"
+             "Open NovaDock Preferences > Tools to download optional tools.\n"
              "Right-click the dock for its menu.\n"
              "Run this installer again to update or uninstall."))
 ))

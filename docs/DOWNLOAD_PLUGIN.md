@@ -4,13 +4,12 @@ Add **DOWNLOAD** from Add item > Plugins, then click the tile. Enter an HTTP or
 HTTPS URL and a full **Save as** filename, such as `Work:Downloads/manual.pdf`.
 Choose **Queue URL** to download. Up to eight files can be queued; one runs at
 a time. The tile shows received bytes and a queue badge. Percentage progress
-appears when curl reports it. Closing the window keeps the queue running.
+appears when the downloader reports it. Closing the window keeps the queue running.
 **Clear waiting** removes waiting entries and leaves the active transfer alone.
 
-Edit settings selects an HTTPS-capable curl executable (default `C:curl`) and
-a default save drawer (default `RAM:`). curl, its required libraries and a
-working TCP/IP stack must be installed separately. URLs with embedded
-credentials are not accepted. Certificate verification stays enabled.
+Set the default save drawer in **NovaDock Preferences > General** (default `RAM:`).
+Choose the executable in **NovaDock Preferences > Tools**. Downloads set **Tool Path** to the bundled copy. HTTPS requires a compatible
+downloader and up-to-date certificates.
 
 Each file is downloaded into a uniquely named temporary drawer on the
 chosen destination volume, then moved to the requested filename after success.

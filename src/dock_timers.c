@@ -419,8 +419,12 @@ static int dock_pointer_visible(struct NDDock *dock)
      * the topmost canvas under the drag. Dock-owned tile drags remain live. */
     if(InputBase && (PeekQualifier()&IEQUALIFIER_LEFTBUTTON) &&
        dock->press_item<0 && IntuitionBase->ActiveWindow!=dock->window)return 0;
-    if(dock->canvas_view && (x<dock->window->LeftEdge || y<dock->window->TopEdge ||
-       x>=dock->window->LeftEdge+dock->window->Width || y>=dock->window->TopEdge+dock->window->Height))return 0;
+    if(dock->canvas_view){
+        int margin=dock->hover>=0 ? 5:0;
+        if(x<dock->window->LeftEdge-margin || y<dock->window->TopEdge-margin ||
+           x>=dock->window->LeftEdge+dock->window->Width+margin ||
+           y>=dock->window->TopEdge+dock->window->Height+margin)return 0;
+    }
     if(!(dock->window->Flags&WFLG_BACKDROP))return 1;
     lock=LockIBase(0);
     for(w=dock->screen->FirstWindow;w;w=w->NextWindow){
@@ -739,6 +743,16 @@ static void show_tooltip_window(struct NDDock *dock, int index)
             plugin_detail[sizeof(plugin_detail)-1]=0;
         }
         second_line=plugin_detail;h=35;
+    } else if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"AMINET")){
+        int queued=atoi(it->badge);
+        if(it->meter<=100U){
+            if(it->meter==0U && !strcmp(it->value,"Downloading..."))
+                sprintf(plugin_detail,"Downloading | %d queued",queued);
+            else sprintf(plugin_detail,"%u%% downloaded | %d queued",(unsigned int)it->meter,queued);
+            second_line=plugin_detail;
+        }else if(!strcmp(it->badge,"!")){
+            second_line="Download failed. Open the queue for details.";
+        }else second_line=it->value;
     } else if(it->kind==ND_ITEM_PLUGIN && (!strcmp(it->id,"SCREENSHOT") || !strcmp(it->id,"SCREENMODE"))){
         name=!strcmp(it->id,"SCREENSHOT") ? "Screenshot":"Display mode";second_line=it->value;h=35;
     } else if(it->kind==ND_ITEM_PLUGIN && !strcmp(it->id,"WEATHER")){
@@ -795,7 +809,7 @@ static void show_tooltip_window(struct NDDock *dock, int index)
                 second_line=strcmp(health.label,"Running") ? health.help:it->value;}
         }else if(strcmp(name,it->label)){
             third_line=second_line;second_line=name;name=it->label;
-        }
+        }else if(!second_line && it->badge[0] && it->value[0])second_line=it->value;
     }
     if(dock->caption_popup && dock->caption_index==index && !second_line)return;
     len=(int)strlen(name);

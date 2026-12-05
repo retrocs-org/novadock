@@ -1925,7 +1925,7 @@ static int draw_plugin_badge(struct NDDock *dock,const struct NDItem *item,
     struct RastPort *rp=dock->window->RPort;
     char text[sizeof(item->badge)];
     int length=(int)strlen(item->badge),width,height,bx,by,available=tw;
-    int index;
+    int index,error=!strcmp(item->badge,"!");
     if (!length) return 0;
     for(index=0;index<dock->conf.count;++index)if(item==&dock->conf.items[index])break;
     if(dock->hover_headroom && dock->hover_plan_ready && index<dock->conf.count &&
@@ -1939,7 +1939,7 @@ static int draw_plugin_badge(struct NDDock *dock,const struct NDItem *item,
         }
     }
     available=tw;strcpy(text,item->badge);
-    if (!strcmp(item->badge,"*") || dock->conf.item_size==ND_ITEM_SIZE_TINY) {
+    if (!strcmp(item->badge,"*") || (!error && dock->conf.item_size==ND_ITEM_SIZE_TINY)) {
         fill(dock,ND_ACCENT2,x+tw-11,y+4,6,6);
         return 1;
     }
@@ -1954,10 +1954,58 @@ static int draw_plugin_badge(struct NDDock *dock,const struct NDItem *item,
     }
     bx=x+tw-width-3;by=y+3;
     fill(dock,ND_ACCENT2,bx,by,width,height);
-    SetAPen(rp,pen(dock,ND_BG));
+    if(error)fill(dock,ND_BG,bx+1,by+1,width-2,height-2);
+    SetAPen(rp,pen(dock,error ? ND_ACCENT2:ND_BG));
     SetDrMd(rp,JAM1);
     Move(rp,bx+3,by+1+rp->TxBaseline);
     Text(rp,(STRPTR)text,length);
+    return 1;
+}
+
+static int draw_aminet_download(struct NDDock *dock,int index,int x,int y,int tw,int th)
+{
+    const struct NDItem *item=&dock->conf.items[index];
+    int tiny=dock->conf.item_size==ND_ITEM_SIZE_TINY;
+    int w,h,cx,arrow_width,arrow_top,bar_width,amount,unknown;
+    char text[8];
+    struct MetricPaint paint;
+    if(!item->online||item->meter>100U)return 0;
+    if(dock->painting_shelf)return 1;
+    if(dock->hover_headroom&&dock->hover_plan_ready&&dock->hover_layout[index].kind==ND_HOVER_ART){
+        const struct NDRect *box=&dock->hover_rects[index];
+        x=box->left;y=box->top;w=box->width;h=box->height;
+    }else{
+        nd_icon_art_box(tw,th,tiny,&w,&h);
+        if(w>48)w=48;
+        if(h>w)h=w;
+        if(w>h)w=h;
+        x+=(tw-w)/2;
+        y=nd_icon_art_top(y,th,h,tiny);
+    }
+    if(w<12||h<12)return 0;
+    unknown=item->meter==0&&!strcmp(item->value,"Downloading...");
+    cx=x+w/2;
+    fill(dock,ND_ACCENT,x,y,w,h-3);
+    fill(dock,ND_BG,x+2,y+2,w-4,h-7);
+    fill(dock,ND_ACCENT,cx-w/4,y+h-3,w/2,1);
+    fill(dock,ND_SUBTLE,cx-w/3,y+h-1,2*(w/3),1);
+    arrow_top=y+h/8;arrow_width=w/8;
+    if(h>=25){
+        fill(dock,ND_ACCENT2,cx-arrow_width/2,arrow_top,arrow_width,h/7);
+        fill(dock,ND_ACCENT2,cx-arrow_width,arrow_top+h/7,2*arrow_width+1,2);
+        fill(dock,ND_ACCENT2,cx-arrow_width/2,arrow_top+h/7+2,arrow_width,2);
+    }
+    if(unknown)strcpy(text,"--");
+    else if(w<19&&item->meter==100U)strcpy(text,"100");
+    else sprintf(text,"%u%%",(unsigned int)item->meter);
+    if(w<32||h<28){
+        paint.dock=dock;
+        nd_metric_tiny_text(&paint,metric_text_box,ND_TEXT,text,x+1,y+h/2-3,w-2);
+    }else centered_text_tight(dock,ND_TEXT,text,x+2,y+h/2+dock->window->RPort->TxBaseline/2,w-4);
+    bar_width=w-8;
+    fill(dock,ND_BAR_BG,x+4,y+h-(h<24 ? 6:8),bar_width,2);
+    amount=(int)(item->meter*(ULONG)bar_width/100UL);
+    if(amount)fill(dock,ND_ACCENT2,x+4,y+h-(h<24 ? 6:8),amount,2);
     return 1;
 }
 
@@ -2278,7 +2326,14 @@ static void draw_tile_content(struct NDDock *dock, int index)
     }
 
     if(item->kind==ND_ITEM_PLUGIN && (!strcmp(item->id,"AMINET") || nd_actions_plugin_path(item->command))){
-        draw_plugin_launcher_artwork(dock,index,item->label,x,y,tw,th);return;
+        if(!strcmp(item->id,"AMINET")){
+            if(draw_aminet_download(dock,index,x,y,tw,th)){
+                if(dock->conf.item_size!=ND_ITEM_SIZE_TINY)
+                    caption_text_tight(dock,ND_TEXT,item->label,x,y+th-9,tw);
+            }else draw_plugin_launcher_artwork(dock,index,item->label,x,y,tw,th);
+            (void)draw_plugin_badge(dock,item,x,y,tw);
+        }else draw_plugin_launcher_artwork(dock,index,item->label,x,y,tw,th);
+        return;
     }
     if(item->kind==ND_ITEM_PLUGIN&&item->online&&dock->thumbnails[index]){
         int tiny=dock->conf.item_size==ND_ITEM_SIZE_TINY,side=tiny ? 16:32;struct BitMap *image=thumbnail_bitmap(dock,index,tiny);
@@ -2970,11 +3025,19 @@ static void paint_hover_wave(struct NDDock *dock)
             if(dock->hover_layout[i].kind==ND_HOVER_ART)draw_wave_label(dock,i);
             continue;
         }
+        if(item->kind==ND_ITEM_PLUGIN && !strcmp(item->id,"AMINET") &&
+           draw_aminet_download(dock,i,x,y,w,h)){
+            (void)draw_plugin_badge(dock,item,x,y,w);
+            if(dock->hover_layout[i].kind==ND_HOVER_ART)draw_wave_label(dock,i);
+            continue;
+        }
         if(dock->brush_bitmaps[i] && dock->brush_masks[i])
             draw_cached_icon(dock,i,x,y,w,h,dock->brush_bitmaps[i],
                 dock->brush_masks[i],dock->scaled_icon_width[i],dock->scaled_icon_height[i]);
         else if(tile_icon_art(dock,i,&bitmap,&mask,&iw,&ih))
             draw_cached_icon(dock,i,x,y,w,h,bitmap,mask,iw,ih);
+        if(item->kind==ND_ITEM_PLUGIN && !strcmp(item->id,"AMINET"))
+            (void)draw_plugin_badge(dock,item,x,y,w);
         if(dock->hover_layout[i].kind==ND_HOVER_ART)draw_wave_label(dock,i);
     }
     draw_grip(dock);

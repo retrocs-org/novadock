@@ -10,6 +10,8 @@
 #include <graphics/rastport.h>
 #include <graphics/view.h>
 #include <graphics/modeid.h>
+#include <graphics/clip.h>
+#include <graphics/layers.h>
 #include <intuition/intuition.h>
 #include <intuition/intuitionbase.h>
 #include <intuition/screens.h>
@@ -102,9 +104,144 @@ static int screenshot_icon(const char *path)
     }
     return ok;
 }
+struct ShotRegion {int left,top,right,bottom;}; /* inclusive screen coordinates */
+
+static int clamp_pixel(int value,int limit)
+{
+    if(value<0)return 0;
+    return value<limit ? value:limit-1;
+}
+static struct ShotRegion drag_region(const struct Screen *screen,int x,int y,int end_x,int end_y)
+{
+    struct ShotRegion area;
+    end_x=clamp_pixel(end_x,screen->Width);end_y=clamp_pixel(end_y,screen->Height);
+    area.left=x<end_x ? x:end_x;area.right=x>end_x ? x:end_x;
+    area.top=y<end_y ? y:end_y;area.bottom=y>end_y ? y:end_y;
+    return area;
+}
+/* Workbench's layer chain is ordered front to back. Hit-testing it keeps
+ * the topmost visible window selected even when windows overlap. */
+static int window_region(struct Screen *screen,const struct Window *overlay,
+                         int x,int y,struct ShotRegion *area,char *name,unsigned int size)
+{
+    struct Layer *layer;
+    ULONG lock=LockIBase(0);
+    int found=0;
+    for(layer=screen->LayerInfo.top_layer;layer;layer=layer->back){
+        const struct Window *window=(const struct Window *)layer->Window;
+        if(!window||window==overlay)continue;
+        if(x<layer->bounds.MinX||x>layer->bounds.MaxX||
+           y<layer->bounds.MinY||y>layer->bounds.MaxY)continue;
+        area->left=clamp_pixel(window->LeftEdge,screen->Width);
+        area->top=clamp_pixel(window->TopEdge,screen->Height);
+        area->right=clamp_pixel(window->LeftEdge+window->Width-1,screen->Width);
+        area->bottom=clamp_pixel(window->TopEdge+window->Height-1,screen->Height);
+        if(name && size){
+            const char *title=(const char *)window->Title;
+            strncpy(name,title && *title ? title:"Workbench window",size-1);
+            name[size-1]=0;
+        }
+        found=1;break;
+    }
+    UnlockIBase(lock);
+    return found;
+}
+static void outline_region(struct Window *window,const struct ShotRegion *area,const char *label)
+{
+    struct RastPort *rp=window->RPort;
+    SetDrMd(rp,COMPLEMENT);
+    Move(rp,area->left,area->top);Draw(rp,area->right,area->top);
+    if(area->bottom>area->top){
+        Move(rp,area->left,area->bottom);Draw(rp,area->right,area->bottom);
+    }
+    if(area->bottom>area->top+1){
+        Move(rp,area->left,area->top+1);Draw(rp,area->left,area->bottom-1);
+        if(area->right>area->left){
+            Move(rp,area->right,area->top+1);Draw(rp,area->right,area->bottom-1);
+        }
+    }
+    if(label[0]){
+        int length=(int)strlen(label),x=area->left+3,y=area->top-3;
+        int width=TextLength(rp,(STRPTR)label,length);
+        if(y<rp->TxHeight)y=area->bottom+rp->TxBaseline+3;
+        if(y+rp->TxHeight-rp->TxBaseline>=window->Height)y=area->top+rp->TxBaseline+3;
+        if(x+width>=window->Width)x=window->Width-width-1;
+        if(x<0)x=0;
+        Move(rp,x,y);Text(rp,(STRPTR)label,length);
+    }
+}
+/* 1 = selected, 0 = cancelled, -1 = the dock asked the plugin to quit. */
+static int select_region(struct NDClient *client,int pick_window,struct ShotRegion *area)
+{
+    struct Screen *screen=LockPubScreen((STRPTR)"Workbench");
+    struct Window *overlay;
+    struct IntuiMessage *msg;
+    struct ShotRegion outline;
+    char outline_label[32]="";
+    const char *prompt=pick_window ? "CLICK A WINDOW":"DRAG AN AREA";
+    unsigned int elapsed=0,event;
+    int x0=0,y0=0,pressed=0,outlined=0,done=0,result=0;
+    if(!screen)return 0;
+    overlay=OpenWindowTags(NULL,WA_PubScreen,(ULONG)screen,WA_Left,0,WA_Top,0,
+        WA_Width,screen->Width,WA_Height,screen->Height,
+        WA_BackFill,(ULONG)LAYERS_NOBACKFILL,WA_Borderless,TRUE,WA_Activate,TRUE,
+        WA_RMBTrap,TRUE,WA_ReportMouse,TRUE,
+        WA_IDCMP,IDCMP_MOUSEBUTTONS|IDCMP_MOUSEMOVE|IDCMP_RAWKEY|IDCMP_INACTIVEWINDOW,
+        WA_Flags,WFLG_SIMPLE_REFRESH,TAG_DONE);
+    if(!overlay){UnlockPubScreen(NULL,screen);return 0;}
+    if(pick_window && window_region(screen,overlay,overlay->MouseX,overlay->MouseY,
+                                    &outline,outline_label,sizeof(outline_label))){
+        outline_region(overlay,&outline,outline_label);outlined=1;
+    }
+    while(!done){
+        while(!done&&(msg=(struct IntuiMessage *)GetMsg(overlay->UserPort))!=NULL){
+            ULONG cls=msg->Class;
+            UWORD code=msg->Code;
+            int x=msg->MouseX,y=msg->MouseY;
+            ReplyMsg((struct Message *)msg);
+            if(cls==IDCMP_INACTIVEWINDOW||(cls==IDCMP_RAWKEY&&code==0x45)||
+               (cls==IDCMP_MOUSEBUTTONS&&code==MENUDOWN)){done=1;continue;}
+            if((cls==IDCMP_MOUSEBUTTONS||cls==IDCMP_MOUSEMOVE)&&outlined){
+                outline_region(overlay,&outline,outline_label);outlined=0;
+            }
+            if(pick_window){
+                /* The dock menu acts on button-down. Ignore its release
+                 * if the selection overlay has already opened. */
+                if(cls==IDCMP_MOUSEBUTTONS&&code==SELECTDOWN)pressed=1;
+                else if(cls==IDCMP_MOUSEBUTTONS&&code==SELECTUP&&pressed){
+                    pressed=0;
+                    result=window_region(screen,overlay,x,y,area,NULL,0);
+                    if(result)done=1;
+                }
+                if(!done && (cls==IDCMP_MOUSEMOVE || cls==IDCMP_MOUSEBUTTONS))
+                    outlined=window_region(screen,overlay,x,y,&outline,outline_label,sizeof(outline_label));
+            }else if(cls==IDCMP_MOUSEBUTTONS&&code==SELECTDOWN){
+                x0=clamp_pixel(x,screen->Width);y0=clamp_pixel(y,screen->Height);
+                pressed=1;
+            }else if(pressed&&cls==IDCMP_MOUSEMOVE){
+                outline=drag_region(screen,x0,y0,x,y);outlined=1;
+                sprintf(outline_label,"%d x %d",outline.right-outline.left+1,outline.bottom-outline.top+1);
+            }else if(pressed&&cls==IDCMP_MOUSEBUTTONS&&code==SELECTUP){
+                *area=drag_region(screen,x0,y0,x,y);pressed=0;
+                if(area->right>area->left&&area->bottom>area->top){result=1;done=1;}
+            }
+            if(outlined)outline_region(overlay,&outline,outline_label);
+        }
+        if(done)break;
+        event=nd_client_update_art_quiet(client,"SHOT",prompt,"shot",ND_SHOT_CAPTURE,elapsed,500U);
+        if(event&ND_EVENT_QUIT){done=1;result=-1;}
+        else if(event&ND_EVENT_CLICK)done=1;
+        else elapsed=nd_client_wait_signals(client,50U,1UL<<overlay->UserPort->mp_SigBit);
+    }
+    if(outlined)outline_region(overlay,&outline,outline_label);
+    CloseWindow(overlay);
+    if(result>0){WaitTOF();WaitTOF();}
+    UnlockPubScreen(NULL,screen);
+    return result;
+}
 /* Returns NULL on success, or the text the tile shows. */
 static const char *capture(struct NDClient *client,const struct ShotSettings *s,
-                           char *saved,unsigned int saved_size,int *icon_ok)
+                           char *saved,unsigned int saved_size,int *icon_ok,const struct ShotRegion *area)
 {
     static ULONG rgb[3*256+2];
     static unsigned char palette[3*256];
@@ -116,7 +253,7 @@ static const char *capture(struct NDClient *client,const struct ShotSettings *s,
     char path[200],progress[32];
     ULONG lock,mode;
     unsigned int width,height,depth=0,colors=0,y,i,percent,shown=101;
-    int deep=0;
+    int deep=0,sx=0,sy=0;
     const char *problem=NULL;
     BPTR dir;
     APTR old;
@@ -130,7 +267,7 @@ static const char *capture(struct NDClient *client,const struct ShotSettings *s,
     if (!pick_name(s->drawer,path,sizeof(path))) return "NAME FAILED";
     if(nd_client_update_art_quiet(client,"SHOT","CAPTURING","shot",ND_SHOT_CAPTURE,0,500U)&ND_EVENT_QUIT)
         return "CANCELLED";
-    if (s->workbench) {
+    if (s->workbench||area) {
         workbench=LockPubScreen((STRPTR)"Workbench");
         if (!workbench) return "NO WORKBENCH";
     }
@@ -141,6 +278,11 @@ static const char *capture(struct NDClient *client,const struct ShotSettings *s,
         return "NO SCREEN";
     }
     width=(unsigned int)screen->Width;height=(unsigned int)screen->Height;
+    if(area){
+        sx=clamp_pixel(area->left,screen->Width);sy=clamp_pixel(area->top,screen->Height);
+        width=clamp_pixel(area->right,screen->Width)-sx+1;
+        height=clamp_pixel(area->bottom,screen->Height)-sy+1;
+    }
     depth=(unsigned int)GetBitMapAttr(screen->RastPort.BitMap,BMA_DEPTH);
     mode=GetVPModeID(&screen->ViewPort);
     deep=depth>8;
@@ -151,7 +293,7 @@ static const char *capture(struct NDClient *client,const struct ShotSettings *s,
         if(!deep){colors=1U<<depth;GetRGB32(screen->ViewPort.ColorMap,0,colors,rgb);}
         copy=AllocBitMap(width,height,depth,0,screen->RastPort.BitMap);
         if (copy) {
-            BltBitMap(screen->RastPort.BitMap,0,0,copy,0,0,(WORD)width,
+            BltBitMap(screen->RastPort.BitMap,sx,sy,copy,0,0,(WORD)width,
                       (WORD)height,0xC0,0xFF,NULL);
             WaitBlit();
         } else problem="NO MEMORY";
@@ -202,8 +344,10 @@ int main(int argc,char **argv)
     struct ShotSettings settings;
     char value[32],badge[8],saved[200];
     const char *problem;
+    struct ShotRegion area;
+    ULONG actions;
     unsigned int event,elapsed=0,countdown=0,message=0,wait,taken=0;
-    int reread=1,icon_ok;
+    int reread=1,icon_ok,region=0,picked;
     if (argc<2) return 20;
     IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);
     GfxBase=(struct GfxBase *)OpenLibrary("graphics.library",39);
@@ -221,7 +365,8 @@ int main(int argc,char **argv)
             countdown=countdown>elapsed ? countdown-elapsed : 0;
             sprintf(value,"IN %u",(countdown+49U)/50U);
             if (!countdown) {
-                problem=capture(&client,&settings,saved,sizeof(saved),&icon_ok);
+                problem=capture(&client,&settings,saved,sizeof(saved),&icon_ok,region ? &area:NULL);
+                region=0;
                 if (problem) strcpy(value,problem);
                 else {
                     strcpy(value,icon_ok ? "SAVED":"SAVED (NO ICON)");
@@ -238,7 +383,14 @@ int main(int argc,char **argv)
         event=nd_client_update_art_quiet(&client,"SHOT",value,"shot",(unsigned int)nd_shot_art_state(value,1),elapsed,500U);
         if (event&ND_EVENT_QUIT) break;
         if (event&ND_EVENT_SETTINGS) reread=1;
-        if (event&ND_EVENT_CLICK) {
+        actions=nd_client_events2(&client);
+        if(actions&(ND_EVENT2_SHOT_WINDOW|ND_EVENT2_SHOT_AREA)){
+            countdown=0;region=0;
+            picked=select_region(&client,(actions&ND_EVENT2_SHOT_WINDOW)!=0,&area);
+            if(picked<0)break;
+            if(picked){region=1;countdown=1;message=0;}
+            else{strcpy(value,"CANCELLED");message=100;}
+        }else if (event&ND_EVENT_CLICK) {
             if (countdown) {countdown=0;strcpy(value,"CANCELLED");message=100;}
             else {
                 /* Delay 0 still waits one tick, so the click is finished. */

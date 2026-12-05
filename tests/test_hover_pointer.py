@@ -100,3 +100,53 @@ with tempfile.TemporaryDirectory(prefix='novadock-hover-pointer-') as t:
  if os.environ.get('SANITIZE')=='1':cmd+=['-fsanitize=address,undefined']
  subprocess.run(cmd,check=True);subprocess.run([str(p/'pointer')],check=True)
 print('Pointer events: inactive/active parity, 64 messages coalesced, stationary suppression, vertical movement, keyboard and covered/modal guards pass without activation.')
+
+edge_test = r'''
+#include <assert.h>
+#include "nd_config.h"
+#include "nd_layout.h"
+#include "nd_autohide.h"
+#define dock_left(d) 0
+#define dock_top(d) 0
+#define dock_view_x(d) 0
+#define dock_view_y(d) 0
+struct Window {int Width,Height;};
+struct NDDock {
+ struct NDConfig conf;
+ struct Window *window;
+ struct NDRect hover_rects[3],hover_shelf_rect;
+ struct NDHoverLayoutItem hover_layout[3];
+ int gap,hover,hover_headroom,hover_plan_ready,is_drag;
+ int hover_pick_valid,hover_pick_x,hover_pick_y,hover_pick_index;
+};
+static int hovered_grip(struct NDDock*d,int x,int y){(void)d;(void)x;(void)y;return 0;}
+static int vertical(struct NDDock*d){(void)d;return 0;}
+static int item_visible(struct NDDock*d,int i){return i>=0&&i<d->conf.count;}
+static int hovered_tile(struct NDDock*d,int x,int y){(void)d;return x>=0&&x<90&&y>=10&&y<40 ? x/30:-1;}
+''' + function('src/dock_window.c','int pointer_hover_target(struct NDDock *dock,int mx,int my)') + r'''
+int main(void)
+{
+ static struct NDDock d;
+ static struct Window w={90,40};
+ d.window=&w;d.gap=4;d.hover_headroom=10;d.hover_plan_ready=1;
+ d.conf.count=3;d.conf.items[0].kind=ND_ITEM_PLUGIN;
+ d.conf.items[1].kind=ND_ITEM_SPACER;d.conf.items[2].kind=ND_ITEM_PLUGIN;
+ d.hover_rects[0].left=2;d.hover_rects[0].top=12;d.hover_rects[0].width=14;d.hover_rects[0].height=20;
+ d.hover_rects[2]=d.hover_rects[0];d.hover_rects[2].left=74;
+ d.hover_shelf_rect.top=10;d.hover_shelf_rect.width=90;d.hover_shelf_rect.height=30;
+ d.hover=0;assert(pointer_hover_target(&d,-3,20)==0);
+ assert(pointer_hover_target(&d,-5,20)==-1);
+ d.hover=2;assert(pointer_hover_target(&d,92,20)==2);
+ assert(pointer_hover_target(&d,94,20)==-1);
+ d.hover=-1;assert(pointer_hover_target(&d,90,20)==-1);
+ d.hover=2;assert(pointer_hover_target(&d,26,34)==0);
+ assert(pointer_hover_target(&d,44,34)==-1);
+ return 0;
+}
+'''
+with tempfile.TemporaryDirectory(prefix='novadock-hover-edges-') as t:
+ p=Path(t);(p/'edges.c').write_text(edge_test)
+ cmd=[os.environ.get('CC','cc'),'-std=c89','-Wall','-Wextra','-I'+str(ROOT/'include'),str(p/'edges.c'),'-o',str(p/'edges')]
+ if os.environ.get('SANITIZE')=='1':cmd+=['-fsanitize=address,undefined']
+ subprocess.run(cmd,check=True);subprocess.run([str(p/'edges')],check=True)
+print('Hover edges: existing focus survives small excursions at both ends; new focus remains on the dock and spacers stay empty.')

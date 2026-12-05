@@ -28,6 +28,14 @@ int main(void)
     assert(nd_prefs_layout_fits(&layout,10,12));
     nd_prefs_layout_init(&layout,12,16,640,200,10,620,184);
     assert(!nd_prefs_layout_fits(&layout,10,12));
+    nd_prefs_main_layout_init(&layout,8,8,640,256,11,220);
+    assert(layout.window_width==620);
+    nd_prefs_main_layout_init(&layout,8,8,736,600,11,240);
+    assert(layout.window_width==700);
+    nd_prefs_main_layout_init(&layout,8,8,1024,600,11,290);
+    assert(layout.window_width==770);
+    nd_prefs_main_layout_init(&layout,10,8,1024,600,11,239);
+    assert(layout.window_width==963 && nd_prefs_layout_fits(&layout,10,12));
     puts("Font-aware Preferences layout tests passed.");
     return 0;
 }

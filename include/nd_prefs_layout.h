@@ -24,6 +24,9 @@ void nd_prefs_layout_init(struct NDPrefsLayout *layout,
                           int screen_width,int screen_height,
                           int screen_bar_height,
                           int base_width,int base_height);
+void nd_prefs_main_layout_init(struct NDPrefsLayout *layout,
+                               int font_x,int font_y,int screen_width,
+                               int screen_height,int screen_bar_height,int base_height);
 int nd_prefs_layout_x(const struct NDPrefsLayout *layout,int value);
 int nd_prefs_layout_y(const struct NDPrefsLayout *layout,int value);
 int nd_prefs_layout_w(const struct NDPrefsLayout *layout,int value);

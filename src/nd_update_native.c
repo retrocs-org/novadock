@@ -23,6 +23,8 @@
 #include "nd_version.h"
 #include "nd_protocol.h"
 #include "nd_interaction.h"
+#include "nd_downloader_native.h"
+#include "nd_download_drawer.h"
 #include "nd_panel.h"
 struct IntuitionBase *IntuitionBase=NULL;
 struct Library *AslBase=NULL;
@@ -31,7 +33,7 @@ struct Library *AslBase=NULL;
 #define FETCH_PREFIX "T:NovaDockUpdate-"
 #define FETCH_DIR_VALID(path) nd_update_staging_dir(path)
 #include "../plugin_src/weather/nd_fetch_worker.h"
-struct UpdateJob {struct MsgPort *port;char name[80],directory[160],command[1800];ULONG started;int transferred,completed;};
+struct UpdateJob {struct MsgPort *port;char name[80],directory[160],command[1800];ULONG started;int transferred,completed,engine;};
 static unsigned long seconds(void)
 {struct DateStamp d;DateStamp(&d);return (unsigned long)d.ds_Days*86400UL+(unsigned long)d.ds_Minute*60UL+(unsigned long)d.ds_Tick/50UL;}
 static int online(void)
@@ -107,16 +109,21 @@ static void close_job(struct UpdateJob *job)
  * download, whose curl runs to its own timeout) still owns the fetcher. */
 static int start_job(struct UpdateJob *job,const char *program,const char *url,unsigned long limit,const char *parent)
 {
- BPTR lock,input,output;char self[520],quoted[1100],target[200],tool[260],qtool[540],qtarget[420],qurl[560],command[1300];LONG rc;int serial;
+ BPTR lock,input,output;char self[520],quoted[1100],target[200],tool[260],qtool[540],qtarget[420],qurl[560],command[1300];LONG rc;int serial,engine;
  if(guard_present(FETCH_GUARD))return -1;
- lock=Lock("C:curl",ACCESS_READ);if(!lock)return 0;rc=NameFromLock(lock,tool,sizeof(tool));UnLock(lock);if(!rc)return 0;
- memset(job,0,sizeof(*job));job->started=weather_ticks();
+ if(!nd_downloader_resolve(tool,sizeof(tool),&engine))return 0;
+ memset(job,0,sizeof(*job));job->started=weather_ticks();job->engine=engine;
  for(serial=0;serial<20;++serial){sprintf(job->directory,FETCH_PREFIX"%08lx-%08lx-%d",(ULONG)FindTask(NULL),job->started,serial);
   if(parent){if(strlen(parent)>100)goto failed;strcpy(job->directory,parent);sprintf(target,"NovaDockUpdate-%08lx-%08lx-%d",(ULONG)FindTask(NULL),job->started,serial);if(!AddPart(job->directory,target,sizeof(job->directory)))goto failed;}
   lock=CreateDir(job->directory);if(lock){UnLock(lock);break;}}
  if(serial==20){job->directory[0]=0;return 0;}
  sprintf(target,"%s/response",job->directory);
  if(!nd_quote_path(qtarget,sizeof(qtarget),target) || !nd_quote_path(qtool,sizeof(qtool),tool) || !nd_quote_path(qurl,sizeof(qurl),url))goto failed;
+ if(engine==ND_DOWN_WGET)
+  sprintf(job->command,"%s --timeout=30 --tries=1 --max-redirect=5 --user-agent NovaDock/%s --header \"Accept: application/vnd.github+json\" --output-document %s -- %s",qtool,ND_VERSION,qtarget,qurl);
+ else if(engine==ND_DOWN_BEBBOGET)
+  sprintf(job->command,"%s -S -q -T 120 --redir 5 -H \"User-Agent: NovaDock/%s\" -H \"Accept: application/vnd.github+json\" -o %s %s",qtool,ND_VERSION,qtarget,qurl);
+ else
  sprintf(job->command,"%s --disable --fail --silent --show-error --location --max-redirs 5 --proto =https --proto-redir =https --connect-timeout 30 --max-time %lu --max-filesize %lu --user-agent NovaDock/%s --header \"Accept: application/vnd.github+json\" --output %s -- %s",qtool,limit<=ND_UPDATE_JSON_LIMIT ? 120UL:600UL,limit,ND_VERSION,qtarget,qurl);
  if(strlen(job->command)>=sizeof(job->command)-1)goto failed;
  job->port=CreateMsgPort();if(!job->port)goto failed;
@@ -137,7 +144,7 @@ static int job_event(struct UpdateJob *job)
  while((m=(struct FetchMessage *)GetMsg(job->port))!=NULL){
   if(m->magic!=FETCH_MAGIC || m->msg.mn_Length!=sizeof(*m)){if(m->msg.mn_ReplyPort)ReplyMsg((struct Message *)m);continue;}
   if(m->kind==1){if(job->transferred)m->kind=-1;else{strcpy(m->command,job->command);strcpy(m->directory,job->directory);job->transferred=1;}ReplyMsg((struct Message *)m);}
-  else if(m->kind==2){result=m->result==0 ? 1:-1;job->completed=1;FreeVec(m);break;}
+  else if(m->kind==2){result=m->result==0 && (job->engine!=ND_DOWN_BEBBOGET || nd_bebboget_body(job->directory)) ? 1:-1;job->completed=1;FreeVec(m);break;}
  }
  if(!result && (ULONG)(weather_ticks()-job->started)>650UL*50UL)result=-1;
  return result;
@@ -161,11 +168,12 @@ static char *response(struct UpdateJob *job,unsigned int limit)
 }
 static int select_target(const char *filename,char out[520])
 {
- struct FileRequester *request;int result=0;
+ struct FileRequester *request;int result=0;char drawer[ND_DOWNLOAD_DRAWER_SIZE];
+ nd_download_drawer(drawer);
  AslBase=OpenLibrary("asl.library",39);if(!AslBase)return 0;
  request=AllocAslRequestTags(ASL_FileRequest,TAG_DONE);
  if(request){
-  if(AslRequestTags(request,ASLFR_TitleText,(ULONG)"Save NovaDock update",ASLFR_DoSaveMode,TRUE,ASLFR_InitialDrawer,(ULONG)"RAM:",ASLFR_InitialFile,(ULONG)filename,TAG_DONE)){
+  if(AslRequestTags(request,ASLFR_TitleText,(ULONG)"Save NovaDock update",ASLFR_DoSaveMode,TRUE,ASLFR_InitialDrawer,(ULONG)drawer,ASLFR_InitialFile,(ULONG)filename,TAG_DONE)){
    if(strlen(request->fr_Drawer)<500){strcpy(out,request->fr_Drawer);result=AddPart(out,request->fr_File,520) && request->fr_File[0] && strchr(out,':')!=NULL;}
   }
   FreeAslRequest(request);
@@ -202,7 +210,7 @@ static void download(const char *program,const struct NDUpdateRelease *release,c
  strcpy(parent,target);*FilePart(parent)=0;
  memset(&job,0,sizeof(job));started=start_job(&job,program,release->url,release->size,parent);
  if(started<0){notice("An earlier download is still finishing. Try again in a few minutes.");return;}
- if(!started){notice("Could not start download. Check C:curl and destination.");return;}
+ if(!started){notice("Could not start download. Check Preferences > Tools and destination.");return;}
  fields[0].label="Version";fields[0].value=release->version;fields[0].limit=0;
  fields[1].label="Received";fields[1].value="Starting...";fields[1].limit=0;
  fields[2].label="Status";fields[2].value="Downloading securely";fields[2].limit=0;

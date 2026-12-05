@@ -4,6 +4,7 @@
 #include <dos/dostags.h>
 /* Diagnostics section for live telemetry, counter reset and text snapshots. */
 #define D_UPDATES 950
+#define D_TOOLS 951
 #define IntuitionBase NDDiagnosticsIntuitionBase
 #define GadToolsBase NDDiagnosticsGadToolsBase
 #include <exec/types.h>
@@ -498,8 +499,8 @@ static int open_page(struct DiagnosticsPage *p)
         font_x=p->screen->RastPort.Font->tf_XSize;
         font_y=p->screen->RastPort.Font->tf_YSize;
     }
-    nd_prefs_layout_init(&p->layout,font_x,font_y,
-        p->screen->Width,p->screen->Height,p->screen->BarHeight,620,239);
+    nd_prefs_main_layout_init(&p->layout,font_x,font_y,
+        p->screen->Width,p->screen->Height,p->screen->BarHeight,239);
     if (!nd_prefs_layout_fits(&p->layout,10,12)) return 0;
     width=p->layout.window_width;height=p->layout.window_height;
     x=nd_prefs_layout_left(&p->layout);y=nd_prefs_layout_top(&p->layout);
@@ -511,8 +512,9 @@ static int open_page(struct DiagnosticsPage *p)
         !d_button(p,10,69,118,D_DOCKBAR,"Organize") ||
         !d_button(p,10,93,118,D_PLUGIN_MANAGER,"Plugins") ||
         !d_button(p,10,117,118,D_DIAGNOSTICS,"> Support") ||
-        !d_button(p,10,141,118,D_UPDATES,"Update") ||
-        !d_button(p,10,165,118,D_ABOUT,"About")) return 0;
+        !d_button(p,10,141,118,D_TOOLS,"Tools") ||
+        !d_button(p,10,165,118,D_UPDATES,"Update") ||
+        !d_button(p,10,188,118,D_ABOUT,"About")) return 0;
     d_field(p,&ng,145,24,460,112,D_LIST,"System status (included in reports)");
     ng.ng_Flags=PLACETEXT_ABOVE;
     p->list=p->last=CreateGadget(LISTVIEW_KIND,p->last,&ng,
@@ -563,6 +565,7 @@ int nd_diagnostics_prefs_run(int argc,char **argv)
                 else if (id==D_APPEARANCE) {p->done=1;p->result=ND_PREF_NAV_APPEARANCE;}
                 else if (id==D_DOCKBAR) {p->done=1;p->result=ND_PREF_NAV_ORGANIZE;}
                 else if (id==D_PLUGIN_MANAGER) {p->done=1;p->result=ND_PREF_NAV_PLUGIN_MANAGER;}
+                else if (id==D_TOOLS) {p->done=1;p->result=ND_PREF_NAV_DEPENDENCIES;}
                 else if (id==D_UPDATES) {p->done=1;p->result=ND_PREF_NAV_UPDATES;}
                 else if (id==D_ABOUT) {p->done=1;p->result=ND_PREF_NAV_ABOUT;}
                 else if (id==D_RECOVERY) recover_settings(p);

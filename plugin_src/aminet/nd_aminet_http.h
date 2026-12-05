@@ -8,5 +8,7 @@ int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit
                       char *error,unsigned int error_cap);
 /* Transfer a fixed archive from the FAU Aminet mirror. The caller verifies its digest. */
 int nd_aminet_fetch_archive_mirror(const char *path,const char *destination,unsigned long limit,
-                                  unsigned long seconds,char *error,unsigned int error_cap);
+                                  unsigned long seconds,int (*progress)(unsigned long,unsigned long),
+                                   char *error,unsigned int error_cap);
+int nd_aminet_probe_mirror(const char *destination);
 #endif

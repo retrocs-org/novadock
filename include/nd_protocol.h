@@ -111,6 +111,8 @@ struct NDMediaMessage {
 #define ND_EXT_HAS_GRAPH 1U
 #define ND_EXT_HAS_MEDIA 2U
 #define ND_EXT_HAS_ARTWORK 4U /* reserved2[0]: name key; reserved: state */
+#define ND_EVENT2_SHOT_WINDOW (1UL<<14)
+#define ND_EVENT2_SHOT_AREA (1UL<<15)
 #define ND_EVENT2_SENSOR_PREVIOUS 2048UL /* selected SENSOR channel */
 #define ND_EVENT2_SENSOR_NEXT 4096UL
 #define ND_EVENT2_SENSOR_DETAILS 8192UL

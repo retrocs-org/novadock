@@ -47,6 +47,13 @@ int main(void)
     assert(!nd_config_canonical_key(&b,"option.clock",value,sizeof(value)));
     assert(!nd_config_canonical_key(&b,"OPTION.",value,sizeof(value)));
     assert(!nd_config_canonical_key(&b,"side",tiny,sizeof(tiny)));
+    assert(!strcmp(nd_option_get(&b,"CLOCK","AMINOTIS_ALERTS"),"ALL"));
+    assert(nd_parse_line(&b,"OPTION.CLOCK.AMINOTIS_ALERTS=ERRORS"));
+    assert(nd_config_canonical_key(&b,"option.clock.aminotis_alerts",value,sizeof(value)));
+    assert(nd_config_get(&b,value,again,sizeof(again)) && !strcmp(again,"ERRORS"));
+    assert(!nd_option_set(&b,"CLOCK","AMINOTIS_ALERTS","UNKNOWN"));
+    assert(nd_option_set(&b,"CLOCK","AMINOTIS_ALERTS","OFF"));
+    assert(!strcmp(nd_option_get(&b,"CLOCK","AMINOTIS_ALERTS"),"OFF"));
     /* Profile names and paths. */
     assert(nd_profile_name_valid("Work") && nd_profile_name_valid("Late Night-2_x"));
     assert(!nd_profile_name_valid("") && !nd_profile_name_valid(" Work") && !nd_profile_name_valid("Work "));

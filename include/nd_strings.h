@@ -196,5 +196,7 @@ static const struct { long id; const char *text; } nd_strings[] = {
     {229, "Plugin could not be started"},
     {230, "Save profile as..."},
     {231, "Retry plugin"},
+    {232, "Capture window..."},
+    {233, "Capture area..."},
 };
 #endif

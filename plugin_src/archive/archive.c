@@ -20,6 +20,7 @@
 #include "nd_client.h"
 #include "nd_option_runtime.h"
 #include "nd_archive.h"
+#include "nd_system_tools.h"
 #include "nd_archive_dialog.h"
 #if defined(ND_PLUGIN_RESOURCES)
 #include "nd_plugin_resources.h"
@@ -43,38 +44,19 @@ struct Library *IconBase=NULL;
 
 static const char *find_tool(int kind,char *path,unsigned int size)
 {
-    static const char *zip[]={"C:UnZip","C:unzip",NULL};
-    static const char *lha[]={"C:LhA","C:lha",NULL};
-    static const char *rar[]={"C:UnRAR","C:unrar","C:RAR","C:rar",NULL};
-    static const char *arj[]={"C:UnARJ","C:unarj","C:ARJ","C:arj",NULL};
-    static const char *lzx[]={"C:LZX","C:lzx","C:UnLZX","C:unlzx",NULL};
-    static const char *tar[]={"C:tar","C:Tar",NULL};
-    static const char *gz[]={"C:gzip","C:GZip",NULL};
-    const char **list;
-    BPTR lock;
-    int i;
-    if (kind==ND_ARCHIVE_ZIP) list=zip;
-    else if (kind==ND_ARCHIVE_LHA) list=lha;
-    else if (kind==ND_ARCHIVE_RAR) list=rar;
-    else if (kind==ND_ARCHIVE_ARJ) list=arj;
-    else if (kind==ND_ARCHIVE_LZX) list=lzx;
-    else if (kind==ND_ARCHIVE_TAR || kind==ND_ARCHIVE_TGZ) list=tar;
-    else if (kind==ND_ARCHIVE_GZ) list=gz;
-    else return NULL;
-    for (i=0;list[i];++i) {
-        lock=Lock((STRPTR)list[i],ACCESS_READ);
-        if (lock) {
-            UnLock(lock);
-            if (strlen(list[i])>=size) return NULL;
-            strcpy(path,list[i]);
-            return path;
-        }
-    }
-    return NULL;
+    static const enum NDDependency tools[]={ND_DEP_ALL,ND_DEP_UNZIP,ND_DEP_LHA,
+        ND_DEP_UNRAR,ND_DEP_UNARJ,ND_DEP_UNLZX,ND_DEP_TAR,ND_DEP_TAR,ND_DEP_GZIP};
+    char configured[ND_DEP_PATH_SIZE];
+    const char *resolved;
+    if(kind<ND_ARCHIVE_ZIP||kind>ND_ARCHIVE_LAST)return NULL;
+    resolved=nd_archive_tool_path(tools[kind],configured);
+    if(!resolved||strlen(resolved)>=size)return NULL;
+    strcpy(path,resolved);
+    return path;
 }
 static int available_tools(void)
 {
-    char tool[32];
+    char tool[96];
     int available=0,kind;
     for (kind=ND_ARCHIVE_ZIP;kind<=ND_ARCHIVE_LAST;++kind)
         if (find_tool(kind,tool,sizeof(tool))) ++available;
@@ -364,13 +346,23 @@ static void print_pair(BPTR console,const char *format,LONG first,LONG second)
 }
 static int extract_archive(const char *archive,int detected_kind)
 {
-    char destination[260],tool[32],command[900];
+    char destination[260],tool[ND_DEP_PATH_SIZE],command[1200];
     int kind,make=1,selected,icon=1,warning=0;
     BPTR lock,console,created;
     LONG result;
     nd_archive_status_name((unsigned long)FindTask(NULL),status_file,
                            sizeof(status_file));
     kind=detected_kind;
+    if(!find_tool(kind,tool,sizeof(tool))){
+        char message[128];
+        write_status("TOOL MISSING");
+        sprintf(message,"This archive needs %s.",nd_archive_tool_names(kind));
+        if(!nd_archive_offer_tools(message) && (console=Open(EXTRACT_CONSOLE,MODE_OLDFILE))!=0){
+            print_pair(console,"%s\nOpen NovaDock Preferences > Tools to install it.\n",(LONG)message,0);
+            wait_and_close_console(console);
+        }
+        return 20;
+    }
     write_status("OPTIONS");
     selected=nd_archive_extraction_request(archive,destination,sizeof(destination),&make,&icon);
     if(selected<=0){write_status(selected==0 ? "CANCELLED":"WINDOW FAILED");return selected==0 ? 0:20;}
@@ -378,13 +370,6 @@ static int extract_archive(const char *archive,int detected_kind)
     if (!console) {write_status("WINDOW FAILED");return 20;}
     print_pair(console,"NovaDock Archiver\n\nArchive: %s\nDestination: %s\n",
             (LONG)archive,(LONG)destination);
-    if (!find_tool(kind,tool,sizeof(tool))) {
-        write_status("TOOL MISSING");
-        print_pair(console,"\nERROR: No compatible extractor was found in C:.\n"
-                "Install %s to unpack this archive.\n",
-                (LONG)nd_archive_tool_names(kind),0);
-        wait_and_close_console(console);return 20;
-    }
     print_pair(console,"Extractor: %s\n\n",(LONG)tool,0);
     if(make){
         lock=Lock((STRPTR)destination,ACCESS_READ);
@@ -400,6 +385,13 @@ static int extract_archive(const char *archive,int detected_kind)
         FPuts(console,"ERROR: The extraction command could not be built.\n");
         wait_and_close_console(console);return 20;
     }
+    if(kind==ND_ARCHIVE_TGZ){
+        char configured[ND_DEP_PATH_SIZE];
+        const char *gzip=nd_archive_tool_path(ND_DEP_GZIP,configured);
+        if(gzip&&strcmp(gzip,"C:gzip")&&nd_archive_safe_path(gzip))
+            sprintf(command,"CD \"%s\"\n\"%s\" --use-compress-program \"%s\" -xvf \"%s\"",
+                    destination,tool,gzip,archive);
+    }
     write_status("EXTRACTING");
     FPuts(console,"Starting extraction...\n\n");Flush(console);
     result=run_in_console(command,console);
@@ -407,6 +399,11 @@ static int extract_archive(const char *archive,int detected_kind)
      * output and make warnings visible; reserve failed-output cleanup for
      * actual errors. Other unpackers retain their own success convention. */
     warning=kind==ND_ARCHIVE_ZIP && result==1;
+    if(result==-1){
+        char message[150];
+        sprintf(message,"Could not run %.95s.",tool);
+        nd_archive_offer_tools(message);
+    }
     if (result!=0 && !warning && make && !DeleteFile((STRPTR)destination)) {
         /* DeleteFile only succeeds on an empty drawer.  Offer to remove a
          * partial extraction so a corrected retry starts clean. */
@@ -437,12 +434,13 @@ static int extract_archive(const char *archive,int detected_kind)
 }
 static int find_compressor(int kind,char *tool,unsigned int size)
 {
-    const char *name=kind==ND_ARCHIVE_ZIP ? "C:Zip" :
-                     kind==ND_ARCHIVE_LHA ? "C:LhA" : NULL;
-    BPTR lock;
-    if(!name || strlen(name)>=size)return 0;
-    lock=Lock((STRPTR)name,ACCESS_READ);if(!lock)return 0;
-    UnLock(lock);strcpy(tool,name);return 1;
+    char configured[ND_DEP_PATH_SIZE];
+    const char *name;
+    if(kind==ND_ARCHIVE_LHA)return find_tool(kind,tool,size)!=NULL;
+    if(kind!=ND_ARCHIVE_ZIP)return 0;
+    name=nd_archive_tool_path(ND_DEP_ZIP,configured);
+    if(!name||strlen(name)>=size)return 0;
+    strcpy(tool,name);return 1;
 }
 /* A source drawer's icon lives beside the drawer, outside recursion. */
 static int source_icon_exists(const char *source)
@@ -457,7 +455,7 @@ static int source_icon_exists(const char *source)
 }
 static int compress_sources(struct NDArchiveSource *sources,unsigned int count,int require_name)
 {
-    char output[420],parent[420],stage_dir[480],stage[520],tool[32],command[1400];
+    char output[420],parent[420],stage_dir[480],stage[520],tool[96],command[1400];
     BPTR console,lock;LONG result;
     int mask=0,kind=ND_ARCHIVE_ZIP,selected,i,created=0,icon=1;
     unsigned int item;
@@ -467,8 +465,12 @@ static int compress_sources(struct NDArchiveSource *sources,unsigned int count,i
     if(find_compressor(ND_ARCHIVE_ZIP,tool,sizeof(tool)))mask|=1;
     if(find_compressor(ND_ARCHIVE_LHA,tool,sizeof(tool)))mask|=2;
     if(!mask){
-        write_status("TOOL MISSING");console=Open(EXTRACT_CONSOLE,MODE_OLDFILE);
-        if(console){FPuts(console,"Install C:Zip or C:LhA to create archives.\n");wait_and_close_console(console);}
+        write_status("TOOL MISSING");
+        if(!nd_archive_offer_tools("Creating archives requires Zip or LhA.") &&
+           (console=Open(EXTRACT_CONSOLE,MODE_OLDFILE))!=0){
+            FPuts(console,"Install Zip or LhA in NovaDock Preferences > Tools to create archives.\n");
+            wait_and_close_console(console);
+        }
         return 20;
     }
     write_status("OPTIONS");
@@ -510,6 +512,11 @@ static int compress_sources(struct NDArchiveSource *sources,unsigned int count,i
             print_pair(console,"Including Workbench icon: %s.info\n",(LONG)sources[item].path,0);
         FPuts(console,"\n");Flush(console);
         result=run_in_console(command,console);
+        if(result==-1){
+            char message[150];
+            sprintf(message,"Could not run %.95s.",tool);
+            nd_archive_offer_tools(message);
+        }
         if(result!=0)break;
     }
     if(result==0){

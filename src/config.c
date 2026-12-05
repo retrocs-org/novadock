@@ -1007,6 +1007,7 @@ const char *nd_option_get(const struct NDConfig *cfg, const char *id, const char
     for (i=0; i<cfg->def_count; ++i)
         if (!strcmp(cfg->defs[i].id,id) && !strcmp(cfg->defs[i].key,key))
             return cfg->defs[i].default_value;
+    if(!strcmp(key,nd_aminotis_alert_option.key))return nd_aminotis_alert_option.default_value;
     if(!strcmp(schema,"SENSORS") && nd_i2c_key(key))return "YES";
     if(!strcmp(schema,"SENSORS") && nd_i2c_title_key(key))return "";
     return NULL;
@@ -1039,6 +1040,8 @@ int nd_option_set(struct NDConfig *cfg, const char *id, const char *key,
     for (i=0; i<cfg->def_count; ++i)
         if (!strcmp(cfg->defs[i].id,id) && !strcmp(cfg->defs[i].key,key))
             spec=&cfg->defs[i];
+    if(!spec && !strcmp(key,nd_aminotis_alert_option.key))
+        spec=&nd_aminotis_alert_option;
     if(!spec && !strcmp(schema,"SENSORS") && nd_i2c_key(key)){
         static const struct NDOptionDef sensor_id={"SENSORS","","I2C sensor","BOOL","","YES"};spec=&sensor_id;
     }

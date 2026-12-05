@@ -89,7 +89,9 @@ assert 'nd_media_merge(' in text('src/dock_plugins.c')
 # 6. A changed desktop is never recaptured under the pointer.
 startup = function(window, 'void desktop_startup_tick(')
 assert '(!runtime && (dock->tooltip || IntuitionBase->ActiveWindow==dock->window)) ||' in startup
-assert re.search(r'\n\s+\(dock->screen->MouseX>=dock->window->LeftEdge', startup)
+assert 'pointer_over_dock_surface(dock)' in startup
+assert 'box=dock->hover_shelf_rect' in window
+assert 'dock->hover<0 && !dock->hover_animating' in window
 
 # 7. Always-on-top raises only for a real overlap.
 top = function(timers, 'void always_on_top_tick(')
