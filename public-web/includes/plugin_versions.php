@@ -47,5 +47,5 @@ return [
     'ToolTypes' => '0.1.2',
     'Trash' => '0.3.1',
     'Watch' => '0.1.2',
-    'Weather' => '0.3.1',
+    'Weather' => '0.4',
 ];

@@ -167,3 +167,38 @@ const char *nd_weather_download_problem(const char *log)
         return "HTTPS connection failed; check downloader TLS support";
     return NULL;
 }
+
+
+/* bebboget can save HTTP chunk framing along with the body. */
+int nd_weather_decode_chunks(char *body)
+{
+    char *read=body,*write=body,*end=body+strlen(body);
+    int decoded=0;
+    for(;;){
+        unsigned long length=0;
+        int digits=0;
+        while(read<end){
+            unsigned int value;
+            if(*read>='0' && *read<='9')value=(unsigned int)(*read-'0');
+            else if(*read>='a' && *read<='f')value=(unsigned int)(*read-'a'+10);
+            else if(*read>='A' && *read<='F')value=(unsigned int)(*read-'A'+10);
+            else break;
+            if(length>ND_WEATHER_RESPONSE/16UL)return 0;
+            length=length*16UL+value;
+            ++read;++digits;
+        }
+        if(!digits || end-read<2 || read[0]!='\r' || read[1]!='\n')
+            return !decoded;
+        read+=2;
+        if(!length){
+            if(!decoded || end-read!=2 || read[0]!='\r' || read[1]!='\n')return 0;
+            *write=0;
+            return 1;
+        }
+        if(length>(unsigned long)(end-read) || (unsigned long)(end-read)-length<2 ||
+           read[length]!='\r' || read[length+1]!='\n')return 0;
+        memmove(write,read,(size_t)length);
+        write+=length;read+=length+2;
+        decoded=1;
+    }
+}

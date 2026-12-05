@@ -3029,6 +3029,20 @@ static void end_canvas_paint(struct NDDock *dock)
     struct Layer *layer=dock->window->RPort->Layer;
     ScrollLayer(0,layer,-dock_view_x(dock),-dock_view_y(dock));UnlockLayer(layer);
 }
+static void ensure_frame_bitmap(struct NDDock *dock)
+{
+    if(dock->hover_frame && (dock->hover_frame_width!=dock->width ||
+                            dock->hover_frame_height!=dock->height)){
+        WaitBlit();FreeBitMap(dock->hover_frame);dock->hover_frame=NULL;
+    }
+    if(!dock->hover_frame){
+        dock->hover_prev_valid=0;
+        dock->hover_frame=AllocBitMap(dock->width,dock->height,
+            dock->screen->RastPort.BitMap->Depth,BMF_CLEAR,dock->screen->RastPort.BitMap);
+        dock->hover_frame_width=dock->width;dock->hover_frame_height=dock->height;
+    }
+}
+
 void draw_hover(struct NDDock *dock)
 {
     ULONG frame_sec=0,frame_micro=0,end_sec=0,end_micro=0,cost;
@@ -3048,15 +3062,7 @@ void draw_hover(struct NDDock *dock)
         long key[12];
         int i,lo=0,hi=0,partial=0,direct=0,v=vertical(dock);
         int vx=dock_view_x(dock),vy=dock_view_y(dock);
-        if(dock->hover_frame && (dock->hover_frame_width!=dock->width || dock->hover_frame_height!=dock->height)){
-            WaitBlit();FreeBitMap(dock->hover_frame);dock->hover_frame=NULL;
-        }
-        if(!dock->hover_frame)dock->hover_prev_valid=0;
-        if(!dock->hover_frame){
-            dock->hover_frame=AllocBitMap(dock->width,dock->height,
-                dock->screen->RastPort.BitMap->Depth,BMF_CLEAR,dock->screen->RastPort.BitMap);
-            dock->hover_frame_width=dock->width;dock->hover_frame_height=dock->height;
-        }
+        ensure_frame_bitmap(dock);
         hover_frame_key(dock,key,vx,vy);
         for(i=0;i<dock->conf.count && i<ND_MAX_ITEMS;++i){
             hover_tile_extent(dock,i,&dock->hover_ext[i]);
@@ -3333,6 +3339,35 @@ void process_volume_meters(struct NDDock *dock)
 {
  if(nd_volume_meters_poll())apply_volume_meters(dock,0);
 }
+/* Keep the tile's background clear and its artwork redraw off screen.
+ * A single clipped blit presents the completed update to Workbench. */
+static void redraw_dirty_tile(struct NDDock *dock,int index)
+{
+    struct Window *real=dock->window,target;
+    struct RastPort port;
+    int x,y,w,h,vx=dock_view_x(dock),vy=dock_view_y(dock),right,bottom;
+    ensure_frame_bitmap(dock);
+    if(!dock->hover_frame){
+        draw_tile(dock,index);
+        return;
+    }
+    tile_coords(dock,index,&x,&y);
+    tile_dimensions(dock,index,&w,&h);
+    right=x+w;bottom=y+h;
+    if(x<vx)x=vx;
+    if(y<vy)y=vy;
+    if(right>vx+real->Width)right=vx+real->Width;
+    if(bottom>vy+real->Height)bottom=vy+real->Height;
+    if(right<=x || bottom<=y)return;
+    WaitBlit();
+    port=*real->RPort;port.Layer=NULL;port.BitMap=dock->hover_frame;
+    target=*real;target.RPort=&port;dock->window=&target;
+    draw_tile(dock,index);
+    dock->window=real;
+    dock->hover_prev_valid=0;
+    BltBitMapRastPort(dock->hover_frame,x,y,real->RPort,x-vx,y-vy,right-x,bottom-y,0xc0);
+}
+
 void flush_dirty_tiles(struct NDDock *dock)
 {
     int i;
@@ -3352,7 +3387,7 @@ void flush_dirty_tiles(struct NDDock *dock)
         dock->dirty_tiles[i]=0;
         dock->graph_step[i]=0;
         if (!item_visible(dock,i)) continue;
-        if (full) draw_tile(dock,i);
+        if (full) redraw_dirty_tile(dock,i);
         else if (step) draw_graph_step(dock,i);
     }
 }

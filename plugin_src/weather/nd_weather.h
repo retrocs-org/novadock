@@ -17,4 +17,5 @@ void nd_weather_temperature(int tenths,int fahrenheit,char *out);
 /* Recognise actionable downloader failures without displaying raw log text. */
 const char *nd_weather_download_problem(const char *log);
 unsigned long nd_weather_key(const char *location,int fahrenheit);
+int nd_weather_decode_chunks(char *body);
 #endif

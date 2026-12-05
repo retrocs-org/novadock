@@ -176,7 +176,8 @@ int nd_aminet_archive_header(const char *package,const unsigned char *data,unsig
         ((data[2]==3 && data[3]==4)||(data[2]==5 && data[3]==6));
     if(equal(dot,".gz") || equal(dot,".tgz")) return size>=3 && data[0]==0x1f && data[1]==0x8b && data[2]==8;
     if(equal(dot,".lha") || equal(dot,".lzh")) return size>=7 && data[2]=='-' && data[3]=='l' &&
-        (data[4]=='h'||data[4]=='z') && data[5]>='0' && data[5]<='9' && data[6]=='-';
+        ((data[4]=='h' && data[5]=='d') ||
+         ((data[4]=='h'||data[4]=='z') && data[5]>='0' && data[5]<='9')) && data[6]=='-';
     return 0;
 }
 

@@ -6,31 +6,34 @@ int nd_icon_remove_border_background(const unsigned char *pens,
                                      unsigned long *queue,
                                      unsigned long queue_count)
 {
-    unsigned int counts[256];
-    unsigned char candidate[256];
+    unsigned char background[2];
     unsigned long needed,head=0,tail=0,index,next;
-    int x,y,dx,dy,threshold,border=0,removed=0;
-    if (!pens || !opaque || !queue || width<1 || height<1) return 0;
+    int x,y,dx,dy,matches=0,border=0,removed=0;
+    if (!pens || !opaque || !queue || width<3 || height<3) return 0;
     needed=(unsigned long)width*(unsigned long)height;
     if (needed>queue_count) return 0;
-    for (x=0;x<256;++x) { counts[x]=0;candidate[x]=0; }
+    background[0]=pens[0];
+    background[1]=pens[1];
+    if (pens[width-1]!=background[(width-1)&1] ||
+        pens[needed-width]!=background[(height-1)&1] ||
+        pens[needed-1]!=background[(width+height-2)&1]) return 0;
+    /* A real background agrees with the corners and most of the perimeter.
+     * A common outline colour alone is not evidence of transparency. */
     for (y=0;y<height;++y) {
         for (x=0;x<width;++x) {
             if (x!=0 && y!=0 && x!=width-1 && y!=height-1) continue;
             index=(unsigned long)y*(unsigned long)width+(unsigned long)x;
-            if (opaque[index]) { ++counts[pens[index]];++border; }
+            if (!opaque[index]) return 0;
+            ++border;
+            if (pens[index]==background[(x+y)&1]) ++matches;
         }
     }
-    if (!border) return 0;
-    threshold=border/8;
-    if (threshold<2) threshold=2;
-    for (x=0;x<256;++x)
-        if ((int)counts[x]>=threshold) candidate[x]=1;
+    if (matches*4<border*3) return 0;
     for (y=0;y<height;++y) {
         for (x=0;x<width;++x) {
             if (x!=0 && y!=0 && x!=width-1 && y!=height-1) continue;
             index=(unsigned long)y*(unsigned long)width+(unsigned long)x;
-            if (opaque[index] && candidate[pens[index]]) {
+            if (opaque[index] && pens[index]==background[(x+y)&1]) {
                 opaque[index]=0;queue[tail++]=index;++removed;
             }
         }
@@ -40,14 +43,18 @@ int nd_icon_remove_border_background(const unsigned char *pens,
         x=(int)(index%(unsigned long)width);
         y=(int)(index/(unsigned long)width);
         for (dy=-1;dy<=1;++dy) for (dx=-1;dx<=1;++dx) {
-            if ((!dx && !dy) || x+dx<0 || x+dx>=width ||
+            if ((!dx && !dy) || (background[0]==background[1] && dx && dy) || x+dx<0 || x+dx>=width ||
                 y+dy<0 || y+dy>=height) continue;
             next=(unsigned long)(y+dy)*(unsigned long)width+
                  (unsigned long)(x+dx);
-            if (opaque[next] && candidate[pens[next]]) {
+            if (opaque[next] && pens[next]==background[(x+dx+y+dy)&1]) {
                 opaque[next]=0;queue[tail++]=next;++removed;
             }
         }
+    }
+    if (tail==needed) {
+        while (tail) opaque[queue[--tail]]=1;
+        return 0;
     }
     return removed;
 }

@@ -32,6 +32,16 @@ int main(void)
     for (y=0;y<7;++y) assert(!opaque[y*7] && !opaque[y*7+6]);
     assert(opaque[3*7+3]);
     assert(opaque[1*7+1]);
+    /* A framed icon uses border colours in its artwork. Keep the whole frame. */
+    for (y=0;y<7;++y) for (x=0;x<7;++x) {
+        pens[y*7+x]=(y==0 || x==0) ? 1:((y==6 || x==6) ? 2:3);
+        opaque[y*7+x]=1;
+    }
+    assert(nd_icon_remove_border_background(pens,opaque,7,7,queue,49)==0);
+    for (x=0;x<49;++x) assert(opaque[x]);
+    memset(pens,1,sizeof(pens));
+    assert(nd_icon_remove_border_background(pens,opaque,7,7,queue,49)==0);
+    for (x=0;x<49;++x) assert(opaque[x]);
     puts("Classic icon border-mask tests passed.");
     return 0;
 }

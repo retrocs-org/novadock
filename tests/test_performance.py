@@ -190,7 +190,7 @@ static void *dock_window_for_snapshot;
 static void snapshot_cli_commands(struct NDCliSnapshot *s) {(void)s;(void)dock_window_for_snapshot;++scans;}
 static int launcher_running_using(struct NDDock *d,const struct NDItem *i,const struct NDCliSnapshot *s)
 {(void)d;(void)i;(void)s;++checks;return is_running;}
-static void draw_tile(struct NDDock *d,int i) {(void)d;(void)i;++paints;}
+static void redraw_dirty_tile(struct NDDock *d,int i) {(void)d;(void)i;++paints;}
 static void draw_all(struct NDDock *d){++paints;memset(d->dirty_tiles,0,sizeof(d->dirty_tiles));memset(d->graph_step,0,sizeof(d->graph_step));}
 static void draw_graph_step(struct NDDock *d,int i) {(void)d;(void)i;++paints;}
 static int shelf_ok,shelf_tiles;

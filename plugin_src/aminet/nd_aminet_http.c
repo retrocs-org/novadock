@@ -35,7 +35,7 @@ static int ready(int fd,int writing,unsigned long start,unsigned long timeout,
 }
 static void set_error(char *out,unsigned int cap,const char *s)
 { if(cap) { strncpy(out,s,cap-1);out[cap-1]=0; } }
-int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit,
+static int fetch(const char *hostname,const char *path,const char *destination,unsigned long limit,
                       unsigned long seconds,int require_length,int (*progress)(unsigned long,unsigned long),
                       char *error,unsigned int error_cap)
 {
@@ -49,9 +49,9 @@ int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit
     SocketBase=OpenLibrary("bsdsocket.library",4);
     if(!SocketBase) { set_error(error,error_cap,"Start your TCP/IP stack (bsdsocket.library is required).");return 0; }
     /* Resolver latency is controlled by the installed TCP/IP stack. */
-    host=gethostbyname((STRPTR)"m68k.aminet.net");
+    host=gethostbyname((STRPTR)hostname);
     if(!host || host->h_addrtype!=AF_INET || host->h_length!=4 || !host->h_addr_list[0]) {
-        set_error(error,error_cap,"Cannot resolve m68k.aminet.net.");goto cleanup;
+        set_error(error,error_cap,"Cannot resolve the Aminet server.");goto cleanup;
     }
     if(progress && !progress(0,0)) goto cleanup;
     fd=(int)socket(AF_INET,SOCK_STREAM,0);
@@ -62,7 +62,7 @@ int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit
     if(rc<0 && Errno()!=EINPROGRESS && Errno()!=EWOULDBLOCK) goto cleanup;
     if(!ready(fd,1,start,seconds*50UL,progress,done,length>=0?(unsigned long)length:0UL) ||
        getsockopt(fd,SOL_SOCKET,SO_ERROR,&socket_error,&optlen)<0 || socket_error) goto cleanup;
-    sprintf(request,"GET %s HTTP/1.0\r\nHost: m68k.aminet.net\r\nUser-Agent: NovaDock-Aminet/0.3\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",path);
+    sprintf(request,"GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: NovaDock-Aminet/0.3\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",path,hostname);
     request_len=(unsigned int)strlen(request);
     while(sent<request_len) {
         if(!ready(fd,1,start,seconds*50UL,progress,done,length>=0?(unsigned long)length:0UL)) goto cleanup;
@@ -120,4 +120,23 @@ cleanup:
     CloseLibrary(SocketBase);SocketBase=NULL;
     if(!ok && file) DeleteFile((STRPTR)destination);
     return ok;
+}
+
+int nd_aminet_fetch(const char *path,const char *destination,unsigned long limit,
+                    unsigned long seconds,int require_length,int (*progress)(unsigned long,unsigned long),
+                    char *error,unsigned int error_cap)
+{
+    return fetch("m68k.aminet.net",path,destination,limit,seconds,require_length,progress,error,error_cap);
+}
+
+int nd_aminet_fetch_archive_mirror(const char *path,const char *destination,unsigned long limit,
+                                   unsigned long seconds,char *error,unsigned int error_cap)
+{
+    char mirror_path[401];
+    if(!path || path[0]!='/' || strlen(path)>384){
+        set_error(error,error_cap,"Invalid Aminet mirror path.");
+        return 0;
+    }
+    sprintf(mirror_path,"/mirrors/aminet%s",path);
+    return fetch("ftp.fau.de",mirror_path,destination,limit,seconds,1,NULL,error,error_cap);
 }

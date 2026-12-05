@@ -77,6 +77,7 @@ int main(void)
     assert(nd_aminet_archive_header("util/misc/a.zip",(const unsigned char *)"PK\003\004",4));
     assert(!nd_aminet_archive_header("util/misc/a.zip",(const unsigned char *)"<html>",6));
     assert(nd_aminet_archive_header("util/misc/a.lha",(const unsigned char *)"xx-lh5-",7));
+    assert(nd_aminet_archive_header("comm/net/bebboget.lha",(const unsigned char *)"xx-lhd-",7));
     assert(!nd_aminet_archive_header("util/misc/a.lha",(const unsigned char *)"xx-lh5-",6));
     assert(nd_aminet_archive_header("util/misc/a.tgz",(const unsigned char *)"\037\213\010",3));
     assert(!nd_aminet_archive_header("util/misc/a.run",(const unsigned char *)"xx-lh5-",7));

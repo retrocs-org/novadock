@@ -4,6 +4,7 @@ from pathlib import Path
 import os, subprocess, tempfile
 root=Path(__file__).resolve().parents[1]
 s=(root/'src/dock_draw.c').read_text();a=s.index('static void hover_tile_extent(');b=s.index('\n}',s.index('void draw_hover('))+2
+start=s.index('static void redraw_dirty_tile(');end=s.index('void flush_dirty_tiles(',start)
 code=r'''#include <assert.h>
 #include "nd_hover_policy.h"
 #include "nd_trace.h"
@@ -33,7 +34,7 @@ struct NDDock {struct Window *window;struct Screen *screen;struct BitMap *hover_
 static int item_visible(const struct NDDock*d,int i){(void)d;(void)i;return 1;}
 static void tile_coords(struct NDDock*d,int i,int*x,int*y){(void)d;*x=100+i*60;*y=50;}
 static void tile_dimensions(struct NDDock*d,int i,int*w,int*h){(void)d;(void)i;*w=48;*h=48;}
-static int span_x=-1,span_w=-1,grip_present;
+static int span_x=-1,span_w=-1,grip_present,tile_paints,tile_presents,tile_test;
 static struct Window *visible;static int allocations,frees,fail,paints,presents,pending,phase,direct;
 static int vertical(struct NDDock*d){(void)d;return 0;}
 static void draw_all(struct NDDock*d){(void)d;assert(0);}
@@ -51,10 +52,16 @@ static struct BitMap *AllocBitMap(int w,int h,int depth,int flags,struct BitMap*
 static void paint_background(struct NDDock*d,int x,int y,int w,int h)
 {assert(!phase&&y==0&&h==d->height);if(span_x<0)assert(x==0&&w==d->width);else assert(x==span_x&&w==span_w);phase=1;++paints;if(!fail)assert(d->window!=visible&&d->window->RPort->Layer==NULL&&d->window->RPort->BitMap==d->hover_frame);else{assert(d->window==visible&&layer_locked&&scrollx==23&&scrolly==19);++direct;}}
 static void paint_hover_wave(struct NDDock*d){(void)d;assert(phase==1);phase=2;}
+static void draw_tile(struct NDDock*d,int i)
+{assert(i==0 && !phase);assert(fail ? d->window==visible:d->window!=visible &&
+ d->window->RPort->Layer==NULL && d->window->RPort->BitMap==d->hover_frame);
+ ++tile_paints;if(!fail)phase=2;}
 static void BltBitMapRastPort(struct BitMap*b,int sx,int sy,struct RastPort*rp,int dx,int dy,int w,int h,int mt)
-{assert(b&&phase==2&&rp==visible->RPort&&sy==19&&dx==sx-23&&dy==sy-19&&h==visible->Height&&mt==0xc0);
+{if(tile_test){assert(b&&phase==2&&rp==visible->RPort&&sx==106&&sy==55&&dx==0&&dy==0&&w==42&&h==43&&mt==0xc0);
+ phase=0;++tile_presents;return;}
+ assert(b&&phase==2&&rp==visible->RPort&&sy==19&&dx==sx-23&&dy==sy-19&&h==visible->Height&&mt==0xc0);
  if(span_x<0)assert(sx==23&&w==visible->Width);else assert(sx==(grip_present ? 23:(span_x>23 ? span_x:23))&&sx+w==span_x+span_w);phase=0;++presents;}
-'''+s[a:b]+r'''
+'''+s[a:b]+s[start:end]+r'''
 int main(void){struct NDDock d;struct Window win;struct RastPort rp;struct Screen screen;struct BitMap bitmap;int i;
  memset(&d,0,sizeof(d));bitmap.Depth=8;screen.RastPort.BitMap=&bitmap;rp.Layer=&win;rp.BitMap=&bitmap;win.RPort=&rp;win.Width=700;win.Height=100;visible=&win;d.window=&win;d.screen=&screen;d.width=800;d.height=200;d.vx=23;d.vy=19;d.hover_shelf_valid=1;
  d.conf.count=3;for(i=0;i<3;++i){d.hover_rects[i].left=100+i*60;d.hover_rects[i].top=50;d.hover_rects[i].width=d.hover_rects[i].height=48;}
@@ -80,6 +87,12 @@ int main(void){struct NDDock d;struct Window win;struct RastPort rp;struct Scree
  d.hover_box_paint=1;d.hover_prev_valid=0;span_x=-1;draw_hover(&d);assert(d.hover_box_paint);d.hover_box_paint=0;
  FreeBitMap(d.hover_frame);d.hover_frame=NULL;fail=1;draw_hover(&d);assert(d.window==&win&&direct==1&&presents==10&&!d.hover_prev_valid);
  assert(!scrollx&&!scrolly&&!layer_locked);
+ tile_test=1;phase=0;fail=0;d.vx=106;d.vy=55;
+ redraw_dirty_tile(&d,0);assert(d.window==&win&&tile_paints==1&&tile_presents==1);
+ redraw_dirty_tile(&d,0);assert(d.window==&win&&tile_paints==2&&tile_presents==2&&allocations==3);
+ d.vx=160;redraw_dirty_tile(&d,0);assert(tile_paints==2&&tile_presents==2);
+ FreeBitMap(d.hover_frame);d.hover_frame=NULL;fail=1;
+ redraw_dirty_tile(&d,0);assert(d.window==&win&&tile_paints==3&&tile_presents==2);
  puts("Hover frames: full first frame, unchanged frames skipped, changed spans only, hover moves as spans, full recompose on state/damage, warm reuse, resize invalidation, pending geometry and low-memory fallback pass.");return 0;}
 '''
 with tempfile.TemporaryDirectory() as d:

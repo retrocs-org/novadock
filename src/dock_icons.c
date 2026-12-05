@@ -362,7 +362,7 @@ static int render_icon(struct NDDock *dock,int i,int max_width,
     LONG mapped[256];
     int width, height, fitted_width, fitted_height, x, y, source_x;
     int source_y,source_pen,opaque,max_pen,j;
-    int ok = 0, remap_classic = 0;
+    int ok = 0, remap_classic = 0, visible = 0;
     if (!IconBase || !dock->icons[i]) return 0;
     width = height = 0;
     info_tags[0].ti_Tag = ICONCTRLA_IsPaletteMapped;
@@ -467,7 +467,7 @@ static int render_icon(struct NDDock *dock,int i,int max_width,
                 opaque ? 1 : 0;
         }
     }
-    if (!palette_mapped || (!image_mask && transparent<0))
+    if (!image_mask && (!palette_mapped || transparent<0))
         (void)nd_icon_remove_border_background(scaled_pens,scaled_opaque,
             fitted_width,fitted_height,mask_queue,pixel_count);
     for (y=0;y<fitted_height;++y) {
@@ -480,9 +480,11 @@ static int render_icon(struct NDDock *dock,int i,int max_width,
                 SetAPen(&dest_rp,(ULONG)source_pen);
                 WritePixel(&dest_rp,x,y);
                 WritePixel(&mask_rp,x,y);
+                visible=1;
             }
         }
     }
+    if (!visible) goto icon_done;
     *out_bitmap = dest;
     *out_mask = dest_mask;
     *out_width = fitted_width;

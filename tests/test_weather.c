@@ -36,6 +36,13 @@ int main(void)
     assert(!nd_weather_forecast_url("180","0",0,url,sizeof(url)));
     nd_weather_temperature(-4,0,temp);assert(!strcmp(temp,"-0.4 C"));nd_weather_temperature(511,1,temp);assert(!strcmp(temp,"51.1 F"));
     assert(nd_weather_key("Stockholm",0)!=nd_weather_key("Stockholm",1));
+    {
+        char plain[]="{\"ok\":true}",chunked[]="4\r\n{\"ok\r\n7\r\n\":true}\r\n0\r\n\r\n";
+        char truncated[]="4\r\n{\"ok\r\n7\r\n\":tr";
+        assert(nd_weather_decode_chunks(plain) && !strcmp(plain,"{\"ok\":true}"));
+        assert(nd_weather_decode_chunks(chunked) && !strcmp(chunked,plain));
+        assert(!nd_weather_decode_chunks(truncated));
+    }
     assert(strstr(nd_weather_download_problem("https://example.com/: Unsupported scheme."),"no HTTPS support"));
     assert(strstr(nd_weather_download_problem("curl: (1) Protocol \"https\" not supported"),"no HTTPS support"));
     assert(strstr(nd_weather_download_problem("curl: (60) SSL certificate problem: expired"),"certificate check failed"));

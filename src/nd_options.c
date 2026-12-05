@@ -120,7 +120,7 @@ static const struct NDOptionDef builtin[] = {
  {"WEATHER","LOCATION","Location (city, country)","TEXT","",""},
  {"WEATHER","UNITS","Temperature units","CHOICE","C,F","C"},
  {"WEATHER","PROGRAM","HTTPS downloader","FILE","","C:curl"},
- {"WEATHER","ENGINE","Downloader type","CHOICE","CURL,WGET","CURL"},
+ {"WEATHER","ENGINE","Downloader type","CHOICE","CURL,WGET,BEBBOGET","CURL"},
  {"WEATHER","REFRESH_MINUTES","Refresh minutes","UINT","15,360","30"},
  {"TIMER","SECONDS","Default seconds","UINT","1,86400","300"},
  {"TIMER","MESSAGE","Reminder message","TEXT","","Time is up"},

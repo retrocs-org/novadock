@@ -1,4 +1,4 @@
-# NovaDock 0.7
+# NovaDock 0.8
 
 NovaDock is a lightweight, extensible dock for Classic AmigaOS Workbench 3.x.
 
@@ -157,7 +157,7 @@ packaging requires FlexCat and refuses to omit these translations.
 
 Start plugin development with the [SDK quick start](docs/PLUGIN_SDK_QUICKSTART.md),
 [protocol reference](docs/PLUGIN_API.md) and [standalone SDK source](plugin-sdk/README.md).
-NovaDock 0.7 also supports [plugin-owned artwork and state icons](docs/PLUGIN_SDK_ARTWORK.md),
+NovaDock 0.8 also supports [plugin-owned artwork and state icons](docs/PLUGIN_SDK_ARTWORK.md),
 with an ArtHello example and a standalone artwork packer.
 For verified release builds, the four repository assets and Aminet submission,
 use `scripts/release.py` as described in [docs/RELEASING.md](docs/RELEASING.md).

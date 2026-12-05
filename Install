@@ -1,6 +1,6 @@
-; $VER: Install 0.7 (28.11.2026)
+; $VER: Install 0.8 (30.11.2026)
 ;
-; GUI installer for NovaDock 0.7, for the Commodore Installer (V42 and
+; GUI installer for NovaDock 0.8, for the Commodore Installer (V42 and
 ; later, as shipped with AmigaOS 3.x).  Double-click the Install
 ; icon, or from a Shell:  Installer Install APPNAME NovaDock
 ;
@@ -11,7 +11,7 @@
 ; Binary and shared-data assignments persist in S:User-Startup.
 
 (set @app-name "NovaDock")
-(set #version "0.7")
+(set #version "0.8")
 (set #standard-dest "SYS:NovaDock")
 (set #appdir "SYS:Utilities")
 (set #app "SYS:Utilities/NovaDock")
